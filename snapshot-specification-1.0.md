@@ -266,18 +266,18 @@ Each problem is reported once, under one code: a problem that frictionless alrea
 
 | Code | Raised when | Detected by |
 | --- | --- | --- |
-| `descriptor-invalid` | `datapackage.json` is missing, is not JSON, or is not a valid Data Package v2 descriptor (any error frictionless reports on the package itself). | frictionless |
+| `descriptor-invalid` | `datapackage.json` is missing, is not JSON, or is not a valid Data Package v2 descriptor (any error frictionless reports on the package or on a resource's definition). | custom, frictionless |
 | `spec-version-unsupported` | `snapshot.spec_version` is missing, is not `MAJOR.MINOR.PATCH`, or has a major version the validator does not support. | custom |
 | `descriptor-property-invalid` | A property of section 4.1 or 4.2 breaks its rule: the `$schema` value, the `name` pattern, the `created` format, a missing `snapshot.producer.name` or `snapshot.producer.version`, a `corpus_attributes` entry that is incomplete, badly named or duplicated, or a `snapshot` property that the declared version does not define. | custom |
 | `resource-missing` | One of the four standard resources is not declared, is declared with another path, or its file is absent. | custom |
-| `resource-definition-invalid` | A resource breaks section 4.3 (another `type`, `format`, `mediatype` or `encoding`, a schema that is not inline, a `dialect`, a schema-level `missingValues` or `fieldsMatch`), or an extra resource breaks section 6.4 (a standard name, a path other than `data/<resource name>.csv`). | custom |
+| `resource-definition-invalid` | A resource breaks section 4.3 (another `type`, `format`, `mediatype` or `encoding`, a schema that is not inline, a `dialect`, a schema-level `missingValues` or `fieldsMatch`, a malformed foreign key or one that references an undeclared resource), or an extra resource breaks section 6.4 (a standard name, a path other than `data/<resource name>.csv`). | custom |
 | `key-definition-mismatch` | A standard resource does not declare the primary key or a foreign key of section 5, or declares it differently. | custom |
 | `field-missing` | A required field of section 5 is not declared, or only one of `start_date` and `end_date` is. | custom |
 | `field-definition-mismatch` | A standard field is declared with another type or format than section 5, or drops or changes one of its constraints (section 6.1). | custom |
-| `field-definition-invalid` | A field, standard or flex, declares a representation option forbidden by section 3.2, or a `datetime` or `date` field declares another format than section 3.3. | custom |
+| `field-definition-invalid` | A flex field declares no type or an unknown one, a field declares a representation option forbidden by section 3.2, or a flex `datetime` or `date` field declares another format than section 3.3. | custom |
 | `field-undocumented` | A field, standard or flex, has no non-empty `description`. | custom |
-| `csv-format-invalid` | A CSV file is not valid UTF-8 (frictionless `encoding-error`), starts with a byte order mark, or ends its records with `\r\n` (section 3.2). | frictionless, custom |
-| `header-mismatch` | A CSV header differs from the declared field list (frictionless `incorrect-label`, `missing-label`, `extra-label`, `blank-label`, `duplicate-label`). | frictionless |
+| `csv-format-invalid` | A CSV file is empty, is not valid UTF-8, starts with a byte order mark, or does not end every record with `\n` alone (section 3.2). | custom |
+| `header-mismatch` | A CSV header differs from the declared field list (frictionless `incorrect-label`, `missing-label`, `extra-label`, `blank-label`, `duplicate-label`). | frictionless, custom |
 | `row-invalid` | A row has more or fewer cells than the header, or is blank (frictionless `extra-cell`, `missing-cell`, `blank-row`). | frictionless |
 | `cell-invalid` | A value does not parse as its declared type or breaks a constraint (frictionless `type-error`, `constraint-error`): a null in a non-null field, a timestamp with an offset, a negative offset, a `kind` outside its list. Also raised when a timestamp, date or boolean parses but is not written exactly as section 3.3 requires. | frictionless, custom |
 | `duplicate-id` | An `id` appears twice in one resource (frictionless `primary-key`). | frictionless |
@@ -310,13 +310,13 @@ Some warnings report situations that this specification allows: set-aside statem
 
 ### 7.3 Reference validator
 
-The reference validator is a Python package that both producers and consumers depend on.
+The reference validator is the Python package `obs-corpus-snapshot` (import name `obs_corpus_snapshot`), maintained in the same repository as this specification. Producers and consumers both depend on it; install it from a clone of the repository with `pip install .`. It requires Python 3.10 or later and frictionless-py (section 9.4).
 
-- Entry point: `validate(path) -> Report`, where `path` is a zip, a bundle folder or a `datapackage.json`.
-- `Report` holds `valid` (true when there are no errors), `errors` and `warnings` (lists of issues) and `stats` (row counts per resource, number of set-aside statements, number of documents whose text changed).
-- Each issue holds `code` (from the tables above), `message`, `count` (number of affected rows or items), and where applicable `resource`, `field` and `row_ids` (the first 20 affected ids). Issues are grouped by code, resource and field, so a problem repeated on many rows is one issue.
-- Command line: `snapshot-validate PATH [--json] [--strict [--allow CODE]...]`. Exit code 0 when valid, 1 when there are errors, 2 when the path cannot be read. `--strict` turns warnings into errors, except those whose code is given with `--allow` (repeatable); it is meant for producers' continuous integration.
-- Implementation: run frictionless-py's `validate()` first (structure, types, constraints, keys) with its error limit raised so every error is reported, and map its error types to the codes above. Then run the custom checks with pandas. Custom checks on a resource MAY be skipped when frictionless found errors in it.
+- Entry point: `validate(path, *, strict=False, allow=()) -> Report`, where `path` is a zip, a bundle folder or a `datapackage.json`. It raises `UnreadableBundleError` when the path cannot be read.
+- `Report` holds `valid` (true when there are no errors), `errors` and `warnings` (lists of issues), `spec_version` (as declared by the bundle) and `stats`: `rows` (row count per resource), `set_aside_statements` and `documents_with_changed_text`. `to_dict()`, `to_json()` and `format_text()` serialise it.
+- Each issue holds `code` (from the tables above), `severity`, `message`, `count` (number of occurrences), and where applicable `resource`, `field`, `row_ids` (the `id` of the first 20 affected rows) and `row_numbers` (their position in the CSV file, the header being row 1). Occurrences with the same code, resource, field and kind of problem form one issue, so a problem repeated on many rows is reported once.
+- Command line: `snapshot-validate PATH [--json] [--strict [--allow CODE]...]`, also available as `python -m obs_corpus_snapshot`. Exit code 0 when valid, 1 when there are errors, 2 when the path cannot be read. `--strict` (`strict=True`) turns warnings into errors, except those whose code is given with `--allow` (repeatable); it is meant for producers' continuous integration.
+- Implementation: the descriptor is checked first (sections 4 to 6), then the raw bytes of each CSV file (byte order mark, line terminators). frictionless-py then validates the tables against an *effective* descriptor: the declared one with the representation options of section 3.2 removed, the CSV dialect fixed, and the types, formats, constraints and keys of section 5 imposed, so that the data is checked against this specification even where the descriptor departs from it. Its error types are mapped to the codes above. Finally the custom row checks read the CSV files with Python's `csv` module. Custom checks skip the cells and rows frictionless already flagged, and the tables whose header does not match.
 - Rules are applied as defined by the bundle's declared `spec_version` (section 8).
 
 ## 8. Versioning and compatibility
@@ -389,7 +389,9 @@ st = statements.merge(claims[["id", "actor_id"]],
 
 ### 9.4 Frictionless version
 
-frictionless-py 5.18 to 5.21 validate conforming bundles both as a folder and as a zip, offline, keep the custom `snapshot` property, and report dangling foreign keys, duplicate ids, nulls in required fields, malformed arrays, and timestamps with an offset, without `Z` or with fractional seconds. They also accept a few things this specification forbids: unpadded date and time components, boolean spellings other than `true` and `false`, a byte order mark, `\r\n` line endings, and the representation options of section 3.2. The reference validator checks those itself. Pin `frictionless>=5.18,<6`.
+frictionless-py 5.19 to 5.21 validate conforming bundles both as a folder and as a zip, offline, keep the custom `snapshot` property, and report dangling foreign keys, duplicate ids, nulls in required fields, malformed arrays, and timestamps with an offset, without `Z` or with fractional seconds. Version 5.18 misses some dangling foreign keys (a claim pointing to no actor, for instance), hence the pin `frictionless>=5.19,<6`.
+
+frictionless-py also accepts a few things this specification forbids: unpadded date and time components, boolean spellings other than `true` and `false`, a byte order mark, `\r\n` line endings, the representation options of section 3.2, and, when a resource declares no dialect, another delimiter than the comma, which it guesses from the file. The reference validator checks those itself; software that validates with frictionless-py alone does not enforce this specification.
 
 ## 10. Out of scope
 
@@ -401,7 +403,7 @@ Topics deliberately left out of 1.0:
 
 ## Appendix A. Example descriptor
 
-A complete `datapackage.json` for a bundle that carries every standard field, one flex field (`paywalled`) and one corpus attribute, with `published_at` declared at day precision. It validates with frictionless-py 5.18 to 5.21. Producers can start from it and delete the conventional fields they do not use.
+A complete `datapackage.json` for a bundle that carries every standard field, one flex field (`paywalled`) and one corpus attribute, with `published_at` declared at day precision. It validates with frictionless-py 5.19 to 5.21, and is the descriptor of the example bundle `examples/swiss-dailies/` in the specification's repository. Producers can start from it and delete the conventional fields they do not use.
 
 ```json
 {

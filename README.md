@@ -1,5 +1,87 @@
 # obs-corpus-snapshot
 
-DTU RSO Observatory corpus snapshot specification.
+Reference validator for the **Observatory Corpus Snapshot Specification** of the DTU RSO Observatory, and the specification itself.
 
-- [Observatory Corpus Snapshot Specification 1.0](snapshot-specification-1.0.md) (version 1.0.0): the format of a corpus snapshot, a Frictionless Data Package v2 bundle holding source documents and the actors, statements and claims inferred from them.
+A snapshot is a zip (or a folder) holding a corpus of source documents together with the actors, statements and claims inferred from them, as a [Frictionless Data Package v2](https://datapackage.org/). The specification, [snapshot-specification-1.0.md](snapshot-specification-1.0.md), describes the format for the people and AI agents who produce or read snapshots. This package checks that a bundle conforms to it. Where the two disagree, the validator is the reference (specification, section 7).
+
+## Install
+
+From a clone of this repository:
+
+```sh
+pip install .
+```
+
+Requires Python 3.10 or later. The only dependency is frictionless-py (`>=5.19,<6`).
+
+## Validate a bundle
+
+```sh
+snapshot-validate swiss-dailies_20261029T101100Z.zip    # a zip, a bundle folder or a datapackage.json
+snapshot-validate path/to/bundle --json                  # machine-readable report
+snapshot-validate bundle.zip --strict --allow statement-set-aside   # producers' CI
+```
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | Valid (in `--strict` mode: no warnings either, except allowed ones) |
+| 1 | The bundle has errors |
+| 2 | The path cannot be read |
+
+A report lists each problem once, with the number of occurrences and the first affected ids:
+
+```text
+bundle.zip: INVALID (2 errors, 1 warning)
+error   cell-invalid  inferred_statements.inferred_at
+        timestamps are written exactly YYYY-MM-DDTHH:MM:SSZ, e.g. 2026-10-29T10:11:00Z (found '2026-10-29T9:30:00Z')
+        ids: st-1
+error   dangling-reference  inferred_claims.actor_id
+        actor_id points to no row of inferred_actors (id)
+        ids: claim-4
+warning statement-set-aside  inferred_statements.claim_id
+        statements with a null claim_id were set aside by claim inference (section 2, rule 3)
+        ids: st-4
+rows: source_documents 2, inferred_actors 3, inferred_statements 5, inferred_claims 4
+```
+
+Every code is explained in section 7 of the specification. Warnings never make a bundle invalid; `--strict` turns them into errors, and `--allow CODE` (repeatable) exempts the ones a pipeline produces by design.
+
+## From Python
+
+```python
+from obs_corpus_snapshot import validate
+
+report = validate("swiss-dailies_20261029T101100Z.zip")
+if not report.valid:
+    for issue in report.errors:
+        print(issue.code, issue.resource, issue.field, issue.count, issue.message, issue.row_ids)
+
+report.to_dict()                                         # or to_json(), format_text()
+validate("bundle.zip", strict=True, allow=["statement-set-aside"])
+```
+
+## Producing a snapshot
+
+Start from the example in [`examples/swiss-dailies/`](examples/swiss-dailies/): its `datapackage.json` is Appendix A of the specification, and [`examples/make_swiss_dailies.py`](examples/make_swiss_dailies.py) is a minimal producer that writes it. Then validate with `--strict`.
+
+The rules most often gotten wrong, all checked by the validator:
+
+- Four tables at fixed paths, named after their resource: `data/source_documents.csv`, `data/inferred_actors.csv`, `data/inferred_statements.csv`, `data/inferred_claims.csv`. Zip the folder's contents, not the folder.
+- CSV: UTF-8 without a byte order mark, comma, `"` quotes, `\n` line endings (Python: `csv.writer(fh, lineterminator="\n")` on a file opened with `newline=""`). An empty cell is a null.
+- Values: timestamps `YYYY-MM-DDTHH:MM:SSZ` in UTC, dates `YYYY-MM-DD`, booleans `true`/`false`, lists as JSON arrays.
+- Offsets (`char_start`, `char_end`, `source_text_length`) count Unicode code points, like Python `str` indices, not bytes or UTF-16 units.
+- Statement and claim texts are in English, whatever the language of the document.
+- In the descriptor, every field has a `type` and a non-empty `description`; standard fields keep the types, formats, `required` constraints and keys of Appendix A; no `dialect`, `missingValues`, `fieldsMatch`, `trueValues` or other representation options.
+
+## Development
+
+```sh
+pip install -e ".[test]"
+pytest
+```
+
+- `src/obs_corpus_snapshot/rules.py`: what the specification defines (standard resources and fields, formats, issue codes), per version.
+- `src/obs_corpus_snapshot/validator.py`: the checks; `report.py`: issues and reports; `cli.py`: the command line.
+- `tests/`: one or more tests per issue code. Two tests tie the code to the specification: Appendix A must equal the example descriptor, and the code tables of sections 7.1 and 7.2 and the field tables of section 5 must match `rules.py`. Change them together.
+
+The package version and the specification version are separate: `snapshot-validate --version` prints both.

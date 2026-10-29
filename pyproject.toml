@@ -1,0 +1,35 @@
+[build-system]
+requires = ["hatchling>=1.18"]
+build-backend = "hatchling.build"
+
+[project]
+name = "obs-corpus-snapshot"
+dynamic = ["version"]
+description = "Reference validator for the Observatory Corpus Snapshot Specification"
+readme = "README.md"
+requires-python = ">=3.10"
+authors = [{ name = "DTU RSO Observatory" }]
+dependencies = ["frictionless>=5.19,<6"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering :: Information Analysis",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=7"]
+
+[project.scripts]
+snapshot-validate = "obs_corpus_snapshot.cli:main"
+
+[tool.hatch.version]
+path = "src/obs_corpus_snapshot/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/obs_corpus_snapshot"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src", "tests", "examples", "snapshot-specification-1.0.md", "README.md"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+filterwarnings = ["ignore::DeprecationWarning", "ignore::SyntaxWarning"]

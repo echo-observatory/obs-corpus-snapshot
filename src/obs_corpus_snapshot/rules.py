@@ -1,0 +1,251 @@
+"""What the specification defines, version by version.
+
+Everything the validator checks against (standard resources and fields, keys,
+formats, issue codes) is declared here, so that a later minor version of the
+specification can be added as a new ``Rules`` object without touching the
+checks themselves.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+
+DATA_PACKAGE_PROFILE = "https://datapackage.org/profiles/2.0/datapackage.json"
+
+TIMESTAMP_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
+TIMESTAMP_RE = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z\Z")
+DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}\Z")
+SLUG_RE = re.compile(r"[a-z0-9][a-z0-9._-]*\Z")
+FLEX_NAME_RE = re.compile(r"[a-z][a-z0-9_]*\Z")
+SPEC_VERSION_RE = re.compile(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)\Z")
+
+#: Field properties that would change how a CSV cell is read (section 3.2).
+FORBIDDEN_FIELD_OPTIONS = (
+    "missingValues",
+    "trueValues",
+    "falseValues",
+    "decimalChar",
+    "groupChar",
+    "bareNumber",
+)
+#: Schema properties that would change how a CSV file is read (section 3.2).
+FORBIDDEN_SCHEMA_OPTIONS = ("missingValues", "fieldsMatch")
+
+
+@dataclass(frozen=True)
+class FieldSpec:
+    """A standard field of section 5."""
+
+    name: str
+    types: tuple[str, ...]
+    required: bool  # the column MUST be present
+    nullable: bool  # cells may be empty
+    format: str | None = None  # for non-temporal types; temporal formats follow the type
+    minimum: int | None = None
+    enum: tuple[str, ...] | None = None
+
+    def expected_format(self, declared_type: str | None) -> str | None:
+        """Format the field must declare, given its declared type (None = no format)."""
+        if declared_type == "datetime":
+            return TIMESTAMP_FORMAT
+        if declared_type == "date":
+            return None
+        return self.format
+
+
+@dataclass(frozen=True)
+class ForeignKeySpec:
+    field: str
+    resource: str
+    reference_field: str = "id"
+
+
+@dataclass(frozen=True)
+class ResourceSpec:
+    name: str
+    fields: tuple[FieldSpec, ...]
+    primary_key: tuple[str, ...] = ("id",)
+    foreign_keys: tuple[ForeignKeySpec, ...] = ()
+
+    @property
+    def path(self) -> str:
+        return f"data/{self.name}.csv"
+
+    def field(self, name: str) -> FieldSpec | None:
+        for f in self.fields:
+            if f.name == name:
+                return f
+        return None
+
+
+def _req(name: str, type_: str, *, nullable: bool = False, **kw) -> FieldSpec:
+    return FieldSpec(name, (type_,), required=True, nullable=nullable, **kw)
+
+
+def _conv(name: str, *types: str, **kw) -> FieldSpec:
+    return FieldSpec(name, tuple(types), required=False, nullable=True, **kw)
+
+
+SOURCE_DOCUMENTS = ResourceSpec(
+    "source_documents",
+    (
+        _req("id", "string"),
+        _req("text", "string"),
+        _req("origin_system", "string"),
+        _req("origin_id", "string"),
+        _req("type", "string"),
+        _req("updated_at", "datetime"),
+        _conv("published_at", "datetime", "date"),
+        _conv("title", "string"),
+        _conv("url", "string", format="uri"),
+        _conv("outlet", "string"),
+        _conv("language", "string"),
+        _conv("main_point", "string"),
+        _conv("monitoring_report_path", "string"),
+    ),
+)
+
+INFERRED_ACTORS = ResourceSpec(
+    "inferred_actors",
+    (
+        _req("id", "string"),
+        _req("canonical_name", "string"),
+        _conv("kind", "string", enum=("person", "organisation")),
+    ),
+)
+
+INFERRED_STATEMENTS = ResourceSpec(
+    "inferred_statements",
+    (
+        _req("id", "string"),
+        _req("source_document_id", "string"),
+        _req("claim_id", "string", nullable=True),
+        _req("text", "string"),
+        _req("inferred_at", "datetime"),
+        _req("inference_tool", "string"),
+        _req("inference_version", "string"),
+        _req("source_text_length", "integer", minimum=1),
+        _req("char_start", "integer", minimum=0),
+        _req("char_end", "integer", minimum=1),
+        _conv("text_short", "string"),
+        _conv("raw_actor_aliases", "array"),
+    ),
+    foreign_keys=(
+        ForeignKeySpec("source_document_id", "source_documents"),
+        ForeignKeySpec("claim_id", "inferred_claims"),
+    ),
+)
+
+INFERRED_CLAIMS = ResourceSpec(
+    "inferred_claims",
+    (
+        _req("id", "string"),
+        _req("actor_id", "string"),
+        _req("text", "string"),
+        _req("inferred_at", "datetime"),
+        _req("inference_tool", "string"),
+        _req("inference_version", "string"),
+        _conv("start_date", "date"),
+        _conv("end_date", "date"),
+    ),
+    foreign_keys=(ForeignKeySpec("actor_id", "inferred_actors"),),
+)
+
+
+@dataclass(frozen=True)
+class Rules:
+    """The rules of one MAJOR.MINOR version of the specification."""
+
+    major: int
+    minor: int
+    resources: dict[str, ResourceSpec]
+    snapshot_properties: frozenset[str]
+    #: Conventional fields that must be declared together: (resource, field, field).
+    paired_fields: tuple[tuple[str, str, str], ...] = ()
+
+    @property
+    def version(self) -> str:
+        return f"{self.major}.{self.minor}"
+
+
+RULES_1_0 = Rules(
+    major=1,
+    minor=0,
+    resources={
+        r.name: r
+        for r in (SOURCE_DOCUMENTS, INFERRED_ACTORS, INFERRED_STATEMENTS, INFERRED_CLAIMS)
+    },
+    snapshot_properties=frozenset(
+        {"spec_version", "producer", "statement_inference", "claim_inference", "corpus_attributes"}
+    ),
+    paired_fields=(("inferred_claims", "start_date", "end_date"),),
+)
+
+#: Known rule sets, by (major, minor).
+RULES = {(1, 0): RULES_1_0}
+
+#: The latest version of the specification this validator implements.
+LATEST_SPEC_VERSION = "1.0.0"
+
+
+def rules_for(major: int, minor: int) -> Rules | None:
+    """The rules to apply to a bundle declaring MAJOR.MINOR.
+
+    For a minor version newer than any known, the newest known rules of the
+    same major version are returned (the caller treats unknowns leniently).
+    """
+    candidates = [r for (ma, mi), r in RULES.items() if ma == major and mi <= minor]
+    if not candidates:
+        return None
+    return max(candidates, key=lambda r: r.minor)
+
+
+@dataclass(frozen=True)
+class Code:
+    code: str
+    severity: str  # "error" or "warning"
+    summary: str = field(compare=False)
+
+
+#: Issue codes of section 7, in the order of the specification's tables.
+CODES: dict[str, Code] = {
+    c.code: c
+    for c in (
+        Code("descriptor-invalid", "error", "datapackage.json is missing, not JSON, or not a valid Data Package v2 descriptor."),
+        Code("spec-version-unsupported", "error", "snapshot.spec_version is missing, malformed, or of an unsupported major version."),
+        Code("descriptor-property-invalid", "error", "A property of section 4.1 or 4.2 breaks its rule."),
+        Code("resource-missing", "error", "A standard resource is not declared, has another path, or its file is absent."),
+        Code("resource-definition-invalid", "error", "A resource breaks section 4.3, or an extra resource breaks section 6.4."),
+        Code("key-definition-mismatch", "error", "A standard resource's primary key or foreign keys differ from section 5."),
+        Code("field-missing", "error", "A required field is not declared, or only one of start_date and end_date is."),
+        Code("field-definition-mismatch", "error", "A standard field differs from section 5 in type, format or constraints."),
+        Code("field-definition-invalid", "error", "A field declares a forbidden representation option, no type, or a wrong temporal format."),
+        Code("field-undocumented", "error", "A field has no non-empty description."),
+        Code("csv-format-invalid", "error", "A CSV file is empty, not UTF-8, starts with a byte order mark, or does not end every record with \\n alone."),
+        Code("header-mismatch", "error", "A CSV header differs from the declared field list."),
+        Code("row-invalid", "error", "A row has more or fewer cells than the header, or is blank."),
+        Code("cell-invalid", "error", "A value does not parse, breaks a constraint, or is not written exactly as section 3.3 requires."),
+        Code("duplicate-id", "error", "An id appears twice in one resource."),
+        Code("dangling-reference", "error", "A foreign key points to no row."),
+        Code("claim-without-statements", "error", "No statement references a claim."),
+        Code("claim-dates-invalid", "error", "A claim's start_date is later than its end_date."),
+        Code("offsets-out-of-range", "error", "A statement breaks char_start < char_end <= source_text_length."),
+        Code("aliases-invalid", "error", "raw_actor_aliases is not a non-empty array of non-empty strings."),
+        Code("monitoring-report-invalid", "error", "monitoring_report_path is malformed or points to an absent file."),
+        Code("table-invalid", "error", "frictionless reports another error on a resource."),
+        Code("statement-set-aside", "warning", "Some statements have a null claim_id."),
+        Code("actor-without-claims", "warning", "No claim references an actor."),
+        Code("source-text-changed", "warning", "A statement's source_text_length differs from its document's text length."),
+        Code("published-at-missing", "warning", "source_documents has no published_at column, or some values are null."),
+        Code("duplicate-origin", "warning", "Two documents share the same (origin_system, origin_id)."),
+        Code("duplicate-actor-name", "warning", "Two actors share the same canonical_name."),
+        Code("text-not-normalised", "warning", "A document's text is not in Unicode NFC, or contains \\r."),
+        Code("flex-name-style", "warning", "A flex field name does not match ^[a-z][a-z0-9_]*$."),
+        Code("recommended-property-missing", "warning", "title or an inference description is missing."),
+        Code("spec-version-newer-minor", "warning", "The bundle declares a minor version newer than the validator knows."),
+    )
+}
+
+ERROR_CODES = tuple(c for c, v in CODES.items() if v.severity == "error")
+WARNING_CODES = tuple(c for c, v in CODES.items() if v.severity == "warning")

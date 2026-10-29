@@ -1,0 +1,5 @@
+id,actor_id,text,inferred_at,inference_tool,inference_version,start_date,end_date
+claim-1,actor-1,Public transport fares should be lowered from January.,2026-10-29T09:45:00Z,example-claimer,0.3.1,2026-10-26,2026-10-28
+claim-2,actor-1,The planned fare increase would mainly penalise families.,2026-10-29T09:45:00Z,example-claimer,0.3.1,2026-10-26,2026-10-26
+claim-3,actor-2,Public transport fares should be lowered.,2026-10-29T09:45:00Z,example-claimer,0.3.1,2026-10-26,2026-10-26
+claim-4,actor-3,Lowering fares is not affordable without additional funding.,2026-10-29T09:45:00Z,example-claimer,0.3.1,2026-10-28,2026-10-28

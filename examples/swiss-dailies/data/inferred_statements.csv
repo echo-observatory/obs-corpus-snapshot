@@ -1,0 +1,6 @@
+id,source_document_id,claim_id,text,inferred_at,inference_tool,inference_version,source_text_length,char_start,char_end,text_short,raw_actor_aliases
+st-1,doc-001,claim-1,Public transport fares must fall from January.,2026-10-29T09:30:00Z,karaage,1.2.0,280,82,143,Fares must fall,"[""Claire Dubois""]"
+st-2,doc-001,claim-2,The planned fare increase would mainly penalise families.,2026-10-29T09:30:00Z,karaage,1.2.0,280,157,207,,"[""elle""]"
+st-3,doc-001,claim-3,The Alpine Rail Users' Association supports lowering fares.,2026-10-29T09:30:00Z,karaage,1.2.0,280,209,279,,"[""L'Association des usagers du rail alpin""]"
+st-4,doc-002,claim-1,Public transport fares must be lowered from January.,2026-10-29T09:30:00Z,karaage,1.2.0,231,60,121,Fares must fall,"[""Claire Dubois""]"
+st-5,doc-002,claim-4,A fare reduction cannot be financed without additional funds.,2026-10-29T09:30:00Z,karaage,1.2.0,231,171,230,,"[""Die regionalen Verkehrsbetriebe""]"

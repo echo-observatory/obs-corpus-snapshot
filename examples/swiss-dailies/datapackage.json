@@ -1,0 +1,108 @@
+{
+  "$schema": "https://datapackage.org/profiles/2.0/datapackage.json",
+  "name": "swiss-dailies",
+  "title": "Swiss daily newspapers",
+  "created": "2026-10-29T10:11:00Z",
+  "snapshot": {
+    "spec_version": "1.0.0",
+    "producer": {"name": "snapshot-builder", "version": "0.4.2"},
+    "statement_inference": {"description": "Statements extracted from each document by Karaage; see its release notes for the model per version."},
+    "claim_inference": {"description": "Statements by the same reconciled actor grouped when semantically similar and published within 7 days of each other. Aliases reconciled by name clustering and manual review. start_date and end_date are the earliest and latest publication dates of the documents of a claim's statements."},
+    "corpus_attributes": [
+      {"name": "country", "value": "CH", "description": "Country of the outlets (ISO 3166-1 alpha-2)."}
+    ]
+  },
+  "resources": [
+    {
+      "name": "source_documents",
+      "type": "table",
+      "path": "data/source_documents.csv",
+      "format": "csv",
+      "mediatype": "text/csv",
+      "encoding": "utf-8",
+      "schema": {
+        "fields": [
+          {"name": "id", "type": "string", "constraints": {"required": true}, "description": "Document id, unique in the snapshot."},
+          {"name": "text", "type": "string", "constraints": {"required": true}, "description": "Full text of the document; reference for statement offsets."},
+          {"name": "origin_system", "type": "string", "constraints": {"required": true}, "description": "System the document was obtained from, e.g. newsapi."},
+          {"name": "origin_id", "type": "string", "constraints": {"required": true}, "description": "Id of the document in origin_system."},
+          {"name": "type", "type": "string", "constraints": {"required": true}, "description": "Kind of document, e.g. article."},
+          {"name": "updated_at", "type": "datetime", "format": "%Y-%m-%dT%H:%M:%SZ", "constraints": {"required": true}, "description": "Last time this document was created or modified in the corpus (UTC)."},
+          {"name": "published_at", "type": "date", "description": "Publication date (day precision)."},
+          {"name": "title", "type": "string", "description": "Headline or title."},
+          {"name": "url", "type": "string", "format": "uri", "description": "Public URL of the document."},
+          {"name": "outlet", "type": "string", "description": "Name of the publishing outlet."},
+          {"name": "language", "type": "string", "description": "BCP 47 language tag of the document."},
+          {"name": "main_point", "type": "string", "description": "The document's main point, as identified by the producer's analysis."},
+          {"name": "monitoring_report_path", "type": "string", "description": "Path of the latest processing monitoring report, relative to the bundle root and starting with monitoring/."},
+          {"name": "paywalled", "type": "boolean", "description": "Flex: true when the article was behind a paywall at collection time."}
+        ],
+        "primaryKey": ["id"]
+      }
+    },
+    {
+      "name": "inferred_actors",
+      "type": "table",
+      "path": "data/inferred_actors.csv",
+      "format": "csv",
+      "mediatype": "text/csv",
+      "encoding": "utf-8",
+      "schema": {
+        "fields": [
+          {"name": "id", "type": "string", "constraints": {"required": true}, "description": "Actor id, unique in the snapshot."},
+          {"name": "canonical_name", "type": "string", "constraints": {"required": true}, "description": "Canonical name of the actor."},
+          {"name": "kind", "type": "string", "constraints": {"enum": ["person", "organisation"]}, "description": "Kind of actor: person or organisation; null when unknown."}
+        ],
+        "primaryKey": ["id"]
+      }
+    },
+    {
+      "name": "inferred_statements",
+      "type": "table",
+      "path": "data/inferred_statements.csv",
+      "format": "csv",
+      "mediatype": "text/csv",
+      "encoding": "utf-8",
+      "schema": {
+        "fields": [
+          {"name": "id", "type": "string", "constraints": {"required": true}, "description": "Statement id, unique in the snapshot."},
+          {"name": "source_document_id", "type": "string", "constraints": {"required": true}, "description": "Document the statement was inferred from."},
+          {"name": "claim_id", "type": "string", "description": "Claim the statement belongs to; null when set aside."},
+          {"name": "text", "type": "string", "constraints": {"required": true}, "description": "The statement, in English."},
+          {"name": "inferred_at", "type": "datetime", "format": "%Y-%m-%dT%H:%M:%SZ", "constraints": {"required": true}, "description": "When the statement was inferred (UTC)."},
+          {"name": "inference_tool", "type": "string", "constraints": {"required": true}, "description": "Name of the statement inference tool."},
+          {"name": "inference_version", "type": "string", "constraints": {"required": true}, "description": "Version of the statement inference tool."},
+          {"name": "source_text_length", "type": "integer", "constraints": {"required": true, "minimum": 1}, "description": "Length of the document text at inference time, in code points."},
+          {"name": "char_start", "type": "integer", "constraints": {"required": true, "minimum": 0}, "description": "Start of the source excerpt, 0-based, inclusive, in code points."},
+          {"name": "char_end", "type": "integer", "constraints": {"required": true, "minimum": 1}, "description": "End of the source excerpt, exclusive, in code points."},
+          {"name": "text_short", "type": "string", "description": "A shorter version of the statement, in English."},
+          {"name": "raw_actor_aliases", "type": "array", "description": "Names given to the speaker by statement inference, before reconciliation (JSON array)."}
+        ],
+        "primaryKey": ["id"],
+        "foreignKeys": [{"fields": ["source_document_id"], "reference": {"resource": "source_documents", "fields": ["id"]}}, {"fields": ["claim_id"], "reference": {"resource": "inferred_claims", "fields": ["id"]}}]
+      }
+    },
+    {
+      "name": "inferred_claims",
+      "type": "table",
+      "path": "data/inferred_claims.csv",
+      "format": "csv",
+      "mediatype": "text/csv",
+      "encoding": "utf-8",
+      "schema": {
+        "fields": [
+          {"name": "id", "type": "string", "constraints": {"required": true}, "description": "Claim id, unique in the snapshot."},
+          {"name": "actor_id", "type": "string", "constraints": {"required": true}, "description": "The actor making the claim."},
+          {"name": "text", "type": "string", "constraints": {"required": true}, "description": "The claim, restated as one English text."},
+          {"name": "inferred_at", "type": "datetime", "format": "%Y-%m-%dT%H:%M:%SZ", "constraints": {"required": true}, "description": "When the claim was inferred (UTC)."},
+          {"name": "inference_tool", "type": "string", "constraints": {"required": true}, "description": "Name of the claim inference tool."},
+          {"name": "inference_version", "type": "string", "constraints": {"required": true}, "description": "Version of the claim inference tool."},
+          {"name": "start_date", "type": "date", "description": "First day of the period over which the actor made the claim."},
+          {"name": "end_date", "type": "date", "description": "Last day of the period over which the actor made the claim."}
+        ],
+        "primaryKey": ["id"],
+        "foreignKeys": [{"fields": ["actor_id"], "reference": {"resource": "inferred_actors", "fields": ["id"]}}]
+      }
+    }
+  ]
+}

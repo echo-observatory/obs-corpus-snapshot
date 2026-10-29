@@ -1,0 +1,521 @@
+# Observatory Corpus Snapshot Specification 1.0
+
+Version 1.0.0 · 29 October 2026 · Status: final
+
+## 1. Purpose and scope
+
+A **snapshot** is a self-contained, archivable bundle holding a corpus of source documents and everything inferred from them (inferred actors, inferred statements and inferred claims) at one point in time. This specification fixes its format so that any conforming producer's output can be read by any conforming consumer, with the spec version as the only coordination needed between them.
+
+In scope:
+
+- the file layout and serialisation of a snapshot;
+- the four mandatory resources and their standard fields;
+- how producers add and document extra information (flex fields);
+- the validation rules shared by producers and consumers;
+- versioning of this specification.
+
+Out of scope for 1.0 (see section 10): comparing snapshots (id stability), monitoring of actor reconciliation, and the inference methods themselves. The specification is deliberately neutral about which tools perform inference; tool names appear only as data.
+
+The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in BCP 14 ([RFC 2119](https://www.rfc-editor.org/rfc/rfc2119), [RFC 8174](https://www.rfc-editor.org/rfc/rfc8174)) when, and only when, they appear in all capitals. A **producer** is software that writes snapshots, a **consumer** is software that reads them, and the **reference validator** is the implementation of section 7 that both run (section 7.3).
+
+## 2. Concepts
+
+Inferred statements are extracted from source documents and grouped into inferred claims; each inferred claim is attributed to exactly one inferred actor.
+
+```mermaid
+erDiagram
+    source_documents ||--o{ inferred_statements : "source_document_id"
+    inferred_claims |o--|{ inferred_statements : "claim_id"
+    inferred_actors ||--o{ inferred_claims : "actor_id"
+```
+
+*Data model: four resources and three foreign keys (section 5).* Each statement points to one document and at most one claim; a statement's actor is reached only through its claim.
+
+| Term | Definition |
+| --- | --- |
+| Corpus | A named, evolving collection of source documents for one case, identified by a slug (e.g. `swiss-dailies`). |
+| Snapshot | The corpus and everything inferred from it at one moment. Identified by the pair (corpus slug, creation timestamp). Always complete, never a delta. |
+| Source document | A text as ingested (article, post, …), with its full text and a reference to the system it came from. |
+| Inferred statement | A short English statement inferred from one excerpt of one source document by the statement inference process. *Statement* for short. |
+| Raw actor alias | A name for the speaker of an inferred statement as output by statement inference, before reconciliation. |
+| Inferred claim | One or more similar inferred statements by the same inferred actor over a short period, restated as one English text by the claim inference process. *Claim* for short. |
+| Inferred actor | The reconciled speaker of an inferred claim (a person or an organisation), produced by claim inference. *Actor* for short. |
+| Statement inference | The process that turns source documents into inferred statements. |
+| Claim inference | The process that turns inferred statements into inferred claims and inferred actors, including actor reconciliation. |
+
+Attribution rules:
+
+1. Actor attribution lives on claims only. The actor of a statement is the actor of its claim.
+2. A statement belongs to at most one claim, and normally to exactly one. Single-statement claims are expected and common.
+3. A statement in no claim has been deliberately set aside by claim inference; it is kept for monitoring and has no actor.
+4. A claim may group statements from several source documents.
+5. How claim inference groups statements (time window, similarity, reconciliation) is up to the producer and is described in prose in the descriptor (section 4).
+
+Language: statements and claims MUST be written in English (`text` and `text_short`), whatever the language of their source documents. The language of a source document is recorded in `source_documents.language` (section 5.1).
+
+## 3. Bundle format
+
+A snapshot is a [Frictionless Data Package v2](https://datapackage.org/standard/data-package/): a `datapackage.json` descriptor plus four UTF-8 CSV files, distributed as one zip or as the equivalent folder (section 3.1).
+
+### 3.1 Layout
+
+```
+datapackage.json
+data/source_documents.csv
+data/inferred_actors.csv
+data/inferred_statements.csv
+data/inferred_claims.csv
+monitoring/            optional, see source_documents.monitoring_report_path
+```
+
+- The descriptor and the four CSV paths above are fixed (MUST), so a consumer can read the tables without parsing the descriptor. Each standard table's file is named after its resource (section 5).
+- The bundle is distributed as a zip with `datapackage.json` at the archive root, not inside an enclosing folder. The unpacked folder is an equally valid form.
+- Recommended file name: `<corpus slug>_<created as YYYYMMDDTHHMMSSZ>.zip`, e.g. `swiss-dailies_20261029T101100Z.zip`.
+- The bundle MAY contain other files (a README, for instance). Consumers MUST ignore files they do not know.
+
+### 3.2 CSV dialect
+
+- Files MUST be UTF-8 without a byte order mark.
+- Files follow [RFC 4180](https://www.rfc-editor.org/rfc/rfc4180) except for the line terminator: comma delimiter, `"` as quote character, quotes doubled inside quoted fields, any field containing a comma, quote or line break quoted, and `\n` (not RFC 4180's `\r\n`) at the end of every record. Python's `csv.writer(fh, lineterminator="\n")` on a file opened with `newline=""` produces exactly this. A file whose records end with `\r\n` is invalid.
+- The first row is the header. Its column names and order MUST equal the field list declared for that resource in the descriptor.
+- An empty cell is a null. A string field therefore cannot hold an empty string; producers write null for "no value".
+- The descriptor MUST NOT alter this representation: resources declare no `dialect`, schemas declare neither `missingValues` nor `fieldsMatch`, and fields declare none of `missingValues`, `trueValues`, `falseValues`, `decimalChar`, `groupChar` and `bareNumber`. frictionless-py honours these options, so it would otherwise accept a semicolon delimiter, a reordered header, or `NA` read as a null.
+
+### 3.3 Value conventions
+
+- **Ids** are non-empty strings, unique within their resource. Any scheme works (integers written as strings, UUIDs, reused external ids). In 1.0 an id has no meaning outside its snapshot (section 10).
+- **Timestamps** are UTC, written exactly `YYYY-MM-DDTHH:MM:SSZ` (e.g. `2026-10-29T10:11:00Z`): every component zero-padded, a literal `T` and `Z`, no offset and no fractional seconds. Every `datetime` field, standard or flex, MUST declare `"format": "%Y-%m-%dT%H:%M:%SZ"`. With this format frictionless-py rejects offsets, a missing `Z` and fractional seconds, but it parses with `strptime`, which also accepts unpadded or space-padded components (`2026-1-9T1:2:3Z`); the validator therefore checks the exact form itself.
+- **Dates** (day precision) are written exactly `YYYY-MM-DD` (e.g. `2026-10-29`). Every `date` field, standard or flex, MUST use Table Schema's default date format: it declares no `format`, or `"format": "default"`. The validator checks the exact form, for the same reason as timestamps. The standard date fields are `published_at` when declared at day precision (section 5.1), and `start_date` and `end_date` (section 5.4).
+- **Lists** use the `array` type: a JSON array in the cell, e.g. `["The minister", "Jane Doe"]`, CSV-quoted.
+- **Booleans** are written `true` or `false`, in lowercase. frictionless-py also accepts `True`, `TRUE`, `1`, `0` and other spellings, so the validator checks the exact spelling itself.
+
+### 3.4 Text and character offsets
+
+A statement points into its source document with `char_start` and `char_end`:
+
+- Offsets count **Unicode code points**, i.e. Python `str` indices. Not bytes, and not UTF-16 code units: JavaScript and Java string indices differ from Python's on characters outside the Basic Multilingual Plane, such as emoji.
+- Offsets are 0-based and end-exclusive: the excerpt is `text[char_start:char_end]`.
+- `source_text_length` is the length, in the same unit, of the document text the statement was inferred from.
+- Producers SHOULD normalise document text before statement inference (Unicode NFC, `\n` line endings), so that later rewrites of the file do not shift offsets.
+- If a document's text changes after inference (shortened, cleaned, summarised), its statements keep their original offsets and `source_text_length`. Offsets are then approximate, and consumers locate the excerpt by rescaling (section 9.1).
+
+## 4. Descriptor
+
+`datapackage.json` carries the snapshot's identity, its provenance and the definition of every field. It MUST be self-contained: schemas are written inline as objects, never referenced by URL or path, so a bundle validates offline.
+
+### 4.1 Standard Data Package properties
+
+| Property | Status | Content |
+| --- | --- | --- |
+| `$schema` | MUST | `https://datapackage.org/profiles/2.0/datapackage.json` |
+| `name` | MUST | Corpus slug, matching `^[a-z0-9][a-z0-9._-]*$`. Identical for all snapshots of one corpus. |
+| `created` | MUST | Snapshot creation timestamp, format of section 3.3. |
+| `resources` | MUST | The four resources of section 5, plus any extra resources (section 6.4). |
+| `title` | SHOULD | Human-readable corpus name. |
+| `description` | MAY | Free text about the corpus. |
+
+Other Data Package properties (`licenses`, `sources`, `contributors`, `keywords`, …) MAY be used with their standard meaning.
+
+### 4.2 The `snapshot` object
+
+Everything specific to this specification sits under one custom top-level property, `snapshot`.
+
+| Property | Status | Content |
+| --- | --- | --- |
+| `spec_version` | MUST | Version of this specification the bundle conforms to, e.g. `"1.0.0"` (section 8). |
+| `producer.name` | MUST | Name of the software that assembled the bundle. |
+| `producer.version` | MUST | Its version. |
+| `statement_inference.description` | SHOULD | Prose: how statements were inferred (tool, model, settings). |
+| `claim_inference.description` | SHOULD | Prose: how statements were grouped into claims (time window, similarity), how actors were reconciled, and, when claims carry `start_date` and `end_date`, how those dates were determined. |
+| `corpus_attributes` | MAY | List of corpus-level flex attributes, each an object with `name`, `value` and `description`. |
+
+`statement_inference` and `claim_inference` MAY carry further keys (parameters, model names); consumers MUST NOT rely on them. In `corpus_attributes`, `name` MUST match `^[a-z][a-z0-9_]*$` and be unique in the list, `value` is any JSON value, and `description` MUST be a non-empty string.
+
+The `snapshot` object MUST NOT carry properties other than those of the table above, so that later minor versions can add properties without colliding with producers' own. Producer-specific information goes in `corpus_attributes`, or under `statement_inference` and `claim_inference` for details of the inference. Consumers MUST ignore `snapshot` properties they do not know, which may come from a later minor version (section 8).
+
+### 4.3 Resource objects
+
+Each resource MUST declare `name`, `"type": "table"`, `path`, `"format": "csv"`, `"mediatype": "text/csv"`, `"encoding": "utf-8"` and an inline `schema`, and MUST NOT declare a `dialect` (section 3.2).
+
+The schema of each standard resource MUST declare the primary key and foreign keys given in section 5. frictionless-py checks uniqueness and references only for the keys a schema declares, so without them duplicate ids and dangling references would go unnoticed. Further foreign keys MAY be declared on flex fields (section 6.4).
+
+Each field in a schema MUST declare `name`, `type` and a non-empty `description`. It MAY declare `title`, `format`, `constraints`, `example` and other Table Schema field properties, except the representation options forbidden by section 3.2. Appendix A shows a complete descriptor.
+
+## 5. Resources
+
+A snapshot has exactly four required resources. Each is stored in a fixed file named after the resource, `data/<resource name>.csv`:
+
+| Resource name | File | One row per |
+| --- | --- | --- |
+| `source_documents` | `data/source_documents.csv` | source document |
+| `inferred_actors` | `data/inferred_actors.csv` | inferred actor |
+| `inferred_statements` | `data/inferred_statements.csv` | inferred statement |
+| `inferred_claims` | `data/inferred_claims.csv` | inferred claim |
+
+Foreign keys and descriptor entries use the resource names. In the field tables below, **Status** *required* means the column MUST be present; *conventional* means the column MAY be present and, if it is, MUST have this name, type and meaning. **Null** says whether a cell may be empty. Constraints named in a description (minimum, `enum`) are part of the field's definition (section 6.1). Every table may also carry flex fields (section 6).
+
+### 5.1 Source documents (`source_documents`)
+
+One row per source document. Primary key: `id`.
+
+| Field | Type | Status | Null | Description |
+| --- | --- | --- | --- | --- |
+| `id` | string | required | no | Document id, unique in the snapshot. |
+| `text` | string | required | no | Full text of the document, the reference for statement offsets (section 3.4). |
+| `origin_system` | string | required | no | System the document was obtained from (an API, a scraper, an archive), e.g. `newsapi`. One spelling per system. |
+| `origin_id` | string | required | no | Id of the document in `origin_system`. The pair (`origin_system`, `origin_id`) SHOULD be unique. |
+| `type` | string | required | no | Kind of document. Open list; known value: `article`. New values SHOULD be lowercase snake\_case, e.g. `social_media_post`. |
+| `updated_at` | datetime | required | no | Last time the document was created or modified in the corpus. |
+| `published_at` | datetime or date | conventional | yes | Publication time. Declared either as `datetime` (timestamp format of section 3.3) or, when only the day is known, as `date` (date format of section 3.3). One type for the whole column; consumers read the declared type. |
+| `title` | string | conventional | yes | Headline or title. |
+| `url` | string, `format: uri` | conventional | yes | Public URL of the document. |
+| `outlet` | string | conventional | yes | Name of the publishing outlet. |
+| `language` | string | conventional | yes | BCP 47 language tag of the document, e.g. `fr`, `de-CH`. Its statements and claims are in English regardless (section 2). |
+| `main_point` | string | conventional | yes | The document's main point, as identified by the producer's analysis. |
+| `monitoring_report_path` | string | conventional | yes | Path of the latest processing monitoring report (HTML): relative to the bundle root, with `/` separators, starting with `monitoring/`, and with no `.` or `..` segments. |
+
+### 5.2 Inferred actors (`inferred_actors`)
+
+One row per reconciled actor. Primary key: `id`.
+
+| Field | Type | Status | Null | Description |
+| --- | --- | --- | --- | --- |
+| `id` | string | required | no | Actor id, unique in the snapshot. |
+| `canonical_name` | string | required | no | Canonical name of the actor. SHOULD be unique; homonyms trigger a warning. |
+| `kind` | string | conventional | yes | Kind of actor: `person` or `organisation` (constraint `"enum": ["person", "organisation"]`). Null when unknown. |
+
+### 5.3 Inferred statements (`inferred_statements`)
+
+One row per inferred statement. Primary key: `id`. Foreign keys: `source_document_id` → `source_documents.id`; `claim_id` → `inferred_claims.id`.
+
+| Field | Type | Status | Null | Description |
+| --- | --- | --- | --- | --- |
+| `id` | string | required | no | Statement id, unique in the snapshot. |
+| `source_document_id` | string | required | no | Document the statement was inferred from. |
+| `claim_id` | string | required | yes | Claim the statement belongs to; null when the statement was set aside (section 2, rule 3). |
+| `text` | string | required | no | The statement, in English. |
+| `inferred_at` | datetime | required | no | When the statement was inferred. |
+| `inference_tool` | string | required | no | Name of the statement inference tool, e.g. `karaage`. |
+| `inference_version` | string | required | no | Version of that tool. Statements from several versions may coexist in one snapshot. |
+| `source_text_length` | integer | required | no | Length of the document text at inference time, in code points. Minimum 1. |
+| `char_start` | integer | required | no | Start of the source excerpt, 0-based, inclusive. Minimum 0. |
+| `char_end` | integer | required | no | End of the source excerpt, exclusive. Minimum 1. `char_start < char_end ≤ source_text_length`. |
+| `text_short` | string | conventional | yes | A shorter version of the statement, in English. |
+| `raw_actor_aliases` | array | conventional | yes | Non-empty JSON array of the names given to the speaker by statement inference, before reconciliation. For monitoring. |
+
+### 5.4 Inferred claims (`inferred_claims`)
+
+One row per inferred claim. Primary key: `id`. Foreign key: `actor_id` → `inferred_actors.id`.
+
+| Field | Type | Status | Null | Description |
+| --- | --- | --- | --- | --- |
+| `id` | string | required | no | Claim id, unique in the snapshot. |
+| `actor_id` | string | required | no | The actor making the claim. |
+| `text` | string | required | no | The claim, restated as one English text. |
+| `inferred_at` | datetime | required | no | When the claim was inferred. |
+| `inference_tool` | string | required | no | Name of the claim inference tool. |
+| `inference_version` | string | required | no | Version of that tool. |
+| `start_date` | date | conventional | yes | First day of the period over which the actor made the claim, e.g. the earliest publication date among the source documents of its statements. |
+| `end_date` | date | conventional | yes | Last day of that period. When both dates are given, `start_date ≤ end_date`. |
+
+A claim's statements are the rows of `inferred_statements` whose `claim_id` equals its `id`; the list is not stored on the claim. Every claim MUST have at least one statement.
+
+`start_date` and `end_date` MUST be declared together or not at all. How they are determined is up to claim inference and is described in `snapshot.claim_inference.description` (section 4.2).
+
+## 6. Field categories and documentation
+
+Every field is either standard (defined by this specification) or flex (defined by the producer), and every field of either kind MUST be documented in the descriptor with a type and a non-empty description.
+
+### 6.1 Standard fields
+
+- Required fields MUST be declared with the name, type, format and constraints of section 5: `"constraints": {"required": true}` on every non-null field, the listed minimums and `enum` with the listed values, the timestamp format of section 3.3 on `datetime` fields, and `"format": "uri"` on `url`.
+- Conventional fields, when present, MUST be declared the same way. A producer that records one of these things MUST use the conventional name rather than a flex field.
+- A standard field MAY declare further constraints, which can only make the bundle stricter: for instance `required` on a conventional field the producer always fills, or an `enum` on `source_documents.type`. It MUST NOT drop or change a constraint of section 5.
+- Descriptions of standard fields MAY be reworded, but SHOULD be copied from Appendix A.
+
+### 6.2 Flex fields
+
+A flex field is any further column the producer finds useful, e.g. `paywalled` on documents or `sentiment` on statements.
+
+- It MUST have a Table Schema type, and SHOULD use the most specific one (`integer`, `number`, `boolean`, `date`, `datetime`, `array`) rather than `string`. Its values follow section 3.3 like those of standard fields.
+- Its `description` MUST say what the field holds and, where relevant, how it was computed and its unit.
+- Its name SHOULD match `^[a-z][a-z0-9_]*$`.
+- It may sit anywhere in the column order.
+- It cannot collide with a standard field: field names are unique within a schema, so a column bearing a standard name *is* that standard field and is checked as such.
+- Consumers MUST NOT fail on flex fields they do not know. A consumer that depends on a particular flex field agrees on it with the producer outside this specification and SHOULD check that the field is present.
+
+Standard names, of fields, resources and `snapshot` properties alike, are those of the bundle's declared `spec_version`. If a later minor version adds a conventional field `x`, a column `x` in an older bundle is still a flex field and keeps its documented meaning; likewise, an extra resource in an older bundle keeps its meaning if a later version gives its name to a standard resource (section 8).
+
+### 6.3 Corpus-level flex attributes
+
+Attributes of the snapshot as a whole go in `snapshot.corpus_attributes` (section 4.2), each with a `name`, a `value` and a `description`.
+
+### 6.4 Extra resources
+
+A bundle MAY contain further tabular resources, for instance an `outlets` table. Each MUST follow the rules of sections 3 and 4.3, carry a name other than the four standard ones, and be stored at `data/<resource name>.csv`, like the standard tables. Every field of an extra resource is documented like a flex field (section 6.2), and its schema SHOULD declare a primary key. A flex field of a standard table MAY reference an extra resource through a foreign key (e.g. `source_documents.outlet_id` → `outlets.id`). Consumers MUST ignore extra resources they do not know.
+
+## 7. Validation
+
+Each check yields either an **error**, which makes the bundle invalid, or a **warning**, which is reported but does not. Producers MUST NOT publish a bundle with errors and consumers MUST refuse one; both SHOULD run the reference validator (section 7.3) and show warnings to a human.
+
+The reference validator is authoritative for this section: a bundle is valid when the reference validator reports no error for it. Where the reference validator and this text disagree, the validator's behaviour prevails, and the disagreement is resolved in the next release of the specification or of the validator. Software that cannot run the reference validator (a consumer written in another language, for instance) MAY reimplement the checks, and MUST then reach the same verdict on every bundle.
+
+Each problem is reported once, under one code: a problem that frictionless already reports is not reported again by a custom check. For instance, `char_end = 0` is `cell-invalid` (it breaks the minimum), not `offsets-out-of-range`.
+
+### 7.1 Errors
+
+| Code | Raised when | Detected by |
+| --- | --- | --- |
+| `descriptor-invalid` | `datapackage.json` is missing, is not JSON, or is not a valid Data Package v2 descriptor (any error frictionless reports on the package itself). | frictionless |
+| `spec-version-unsupported` | `snapshot.spec_version` is missing, is not `MAJOR.MINOR.PATCH`, or has a major version the validator does not support. | custom |
+| `descriptor-property-invalid` | A property of section 4.1 or 4.2 breaks its rule: the `$schema` value, the `name` pattern, the `created` format, a missing `snapshot.producer.name` or `snapshot.producer.version`, a `corpus_attributes` entry that is incomplete, badly named or duplicated, or a `snapshot` property that the declared version does not define. | custom |
+| `resource-missing` | One of the four standard resources is not declared, is declared with another path, or its file is absent. | custom |
+| `resource-definition-invalid` | A resource breaks section 4.3 (another `type`, `format`, `mediatype` or `encoding`, a schema that is not inline, a `dialect`, a schema-level `missingValues` or `fieldsMatch`), or an extra resource breaks section 6.4 (a standard name, a path other than `data/<resource name>.csv`). | custom |
+| `key-definition-mismatch` | A standard resource does not declare the primary key or a foreign key of section 5, or declares it differently. | custom |
+| `field-missing` | A required field of section 5 is not declared, or only one of `start_date` and `end_date` is. | custom |
+| `field-definition-mismatch` | A standard field is declared with another type or format than section 5, or drops or changes one of its constraints (section 6.1). | custom |
+| `field-definition-invalid` | A field, standard or flex, declares a representation option forbidden by section 3.2, or a `datetime` or `date` field declares another format than section 3.3. | custom |
+| `field-undocumented` | A field, standard or flex, has no non-empty `description`. | custom |
+| `csv-format-invalid` | A CSV file is not valid UTF-8 (frictionless `encoding-error`), starts with a byte order mark, or ends its records with `\r\n` (section 3.2). | frictionless, custom |
+| `header-mismatch` | A CSV header differs from the declared field list (frictionless `incorrect-label`, `missing-label`, `extra-label`, `blank-label`, `duplicate-label`). | frictionless |
+| `row-invalid` | A row has more or fewer cells than the header, or is blank (frictionless `extra-cell`, `missing-cell`, `blank-row`). | frictionless |
+| `cell-invalid` | A value does not parse as its declared type or breaks a constraint (frictionless `type-error`, `constraint-error`): a null in a non-null field, a timestamp with an offset, a negative offset, a `kind` outside its list. Also raised when a timestamp, date or boolean parses but is not written exactly as section 3.3 requires. | frictionless, custom |
+| `duplicate-id` | An `id` appears twice in one resource (frictionless `primary-key`). | frictionless |
+| `dangling-reference` | A foreign key points to no row (frictionless `foreign-key`). | frictionless |
+| `claim-without-statements` | No statement references a claim. | custom |
+| `claim-dates-invalid` | A claim's `start_date` is later than its `end_date`. | custom |
+| `offsets-out-of-range` | A statement breaks `char_start < char_end ≤ source_text_length`. | custom |
+| `aliases-invalid` | `raw_actor_aliases` is not a non-empty array of non-empty strings. | custom |
+| `monitoring-report-invalid` | `monitoring_report_path` is not a path of the form required by section 5.1, or points to a file absent from the bundle. | custom |
+| `table-invalid` | frictionless reports an error on a resource that no code above covers. The message names frictionless's error type. | frictionless |
+
+### 7.2 Warnings
+
+| Code | Raised when |
+| --- | --- |
+| `statement-set-aside` | Some statements have a null `claim_id` (section 2, rule 3). Reported once, with their count. |
+| `actor-without-claims` | No claim references an actor. |
+| `source-text-changed` | A statement's `source_text_length` differs from the current length of its document's `text`; its excerpt location is approximate (section 9.1). |
+| `published-at-missing` | `source_documents` has no `published_at` column, or some of its values are null. |
+| `duplicate-origin` | Two documents share the same (`origin_system`, `origin_id`). |
+| `duplicate-actor-name` | Two actors share the same `canonical_name`. |
+| `text-not-normalised` | A document's `text` is not in Unicode NFC, or contains `\r` (section 3.4). |
+| `flex-name-style` | A flex field name does not match `^[a-z][a-z0-9_]*$`. |
+| `recommended-property-missing` | `title`, `snapshot.statement_inference.description` or `snapshot.claim_inference.description` is missing. |
+| `spec-version-newer-minor` | The bundle declares a minor version newer than the validator knows. The validator then treats fields it does not know as flex fields and resources it does not know as extra resources, and ignores `snapshot` properties it does not know. |
+
+Other SHOULD rules of this specification, such as the spelling of new `source_documents.type` values or copying descriptions from Appendix A, are not checked.
+
+Some warnings report situations that this specification allows: set-aside statements, changed texts, homonyms, undated documents. A producer whose pipeline produces them by design allows those codes explicitly in strict mode (section 7.3).
+
+### 7.3 Reference validator
+
+The reference validator is a Python package that both producers and consumers depend on.
+
+- Entry point: `validate(path) -> Report`, where `path` is a zip, a bundle folder or a `datapackage.json`.
+- `Report` holds `valid` (true when there are no errors), `errors` and `warnings` (lists of issues) and `stats` (row counts per resource, number of set-aside statements, number of documents whose text changed).
+- Each issue holds `code` (from the tables above), `message`, `count` (number of affected rows or items), and where applicable `resource`, `field` and `row_ids` (the first 20 affected ids). Issues are grouped by code, resource and field, so a problem repeated on many rows is one issue.
+- Command line: `snapshot-validate PATH [--json] [--strict [--allow CODE]...]`. Exit code 0 when valid, 1 when there are errors, 2 when the path cannot be read. `--strict` turns warnings into errors, except those whose code is given with `--allow` (repeatable); it is meant for producers' continuous integration.
+- Implementation: run frictionless-py's `validate()` first (structure, types, constraints, keys) with its error limit raised so every error is reported, and map its error types to the codes above. Then run the custom checks with pandas. Custom checks on a resource MAY be skipped when frictionless found errors in it.
+- Rules are applied as defined by the bundle's declared `spec_version` (section 8).
+
+## 8. Versioning and compatibility
+
+This specification is versioned `MAJOR.MINOR.PATCH`, and every bundle declares the version it conforms to in `snapshot.spec_version`; this is the field that guarantees producer–consumer compatibility.
+
+| Change | Examples | Version bump |
+| --- | --- | --- |
+| Clarification, no change to what is valid | Rewording, a new example | PATCH |
+| Backward-compatible addition | A new conventional field, a new optional resource, a new warning, a new optional `snapshot` property | MINOR |
+| Anything else | A new required field or error, a rename, a type change | MAJOR |
+
+Rules:
+
+1. Producers MUST write the version they implement.
+2. Consumers MUST refuse a bundle whose major version they do not support.
+3. A consumer built for version 1.y can read any 1.x bundle. When x > y, it treats fields it does not know as flex fields and resources it does not know as extra resources, and ignores `snapshot` properties it does not know. Whatever x and y, it interprets a column as a conventional field only if the bundle's declared version defines that field.
+4. The validator applies the rules of the bundle's declared version, including its standard names (section 6.2).
+
+## 9. Implementation notes (informative)
+
+This section is advice, not requirements.
+
+### 9.1 Locating an excerpt after the text changed
+
+When a document's current text length *L* differs from a statement's `source_text_length` *L₀*, a reviewing interface estimates the excerpt by scaling both offsets by the same ratio, clamped to the text:
+
+```math
+\text{start}' = \operatorname{round}\!\left(\text{char\_start} \times \frac{L}{L_0}\right), \qquad \text{end}' = \operatorname{round}\!\left(\text{char\_end} \times \frac{L}{L_0}\right)
+```
+
+The result is a focus hint, not an exact span; widening it by a margin (a sentence or a few hundred characters) is sensible.
+
+### 9.2 Reading a snapshot with pandas
+
+```python
+import json, zipfile
+import pandas as pd
+
+z = zipfile.ZipFile("swiss-dailies_20261029T101100Z.zip")
+meta = json.load(z.open("datapackage.json"))
+assert meta["snapshot"]["spec_version"].split(".")[0] == "1"
+
+def read(file):
+    return pd.read_csv(z.open(f"data/{file}.csv"), dtype=str,
+                       keep_default_na=False, na_values=[""])
+
+docs, actors, statements, claims = (read(f) for f in
+    ["source_documents", "inferred_actors",
+     "inferred_statements", "inferred_claims"])
+
+# Each inferred statement with its claim's actor (NaN for set-aside statements)
+st = statements.merge(claims[["id", "actor_id"]],
+                      left_on="claim_id", right_on="id",
+                      how="left", suffixes=("", "_claim"))
+```
+
+- The snippet assumes a bundle that has passed the reference validator (section 7).
+- `keep_default_na=False, na_values=[""]` makes only empty cells missing. Without it, pandas reads strings such as `NA`, `null` or `None` as missing, which corrupts names and texts.
+- Reading everything as strings and casting afterwards keeps ids intact (`007` stays `007`). Cast offsets with `astype(int)`, timestamps and dates with `pd.to_datetime(col, utc=True)`, booleans with `col.map({"true": True, "false": False})`, and array columns with `col.map(json.loads, na_action="ignore")` (array cells may be null, and `json.loads` fails on the resulting `NaN`).
+- To get typed values directly, frictionless-py works too: `Package(path).get_resource("inferred_statements").read_rows()` returns Python datetimes, integers and lists. Its datetimes are naive, because the `Z` is a literal in the declared format; attach UTC with `value.replace(tzinfo=datetime.timezone.utc)`.
+
+### 9.3 Writing a snapshot
+
+- Write CSVs with `csv.writer(fh, lineterminator="\n")` on files opened with `newline=""` and `encoding="utf-8"`.
+- Convert values to strings before writing: arrays with `json.dumps(value, ensure_ascii=False)`, timestamps with `value.astimezone(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")`, dates with `value.isoformat()`, booleans as `"true"` or `"false"` (`csv.writer` would write Python's `True` and `False`), and `None` for nulls.
+- Start the descriptor from Appendix A, add the conventional and flex fields the bundle carries, and keep field order identical to the CSV header.
+- Zip the folder's contents, not the folder, so `datapackage.json` sits at the archive root.
+- Run the validator in `--strict` mode before publishing, allowing the warnings your pipeline produces by design, e.g. `snapshot-validate bundle.zip --strict --allow statement-set-aside`.
+
+### 9.4 Frictionless version
+
+frictionless-py 5.18 to 5.21 validate conforming bundles both as a folder and as a zip, offline, keep the custom `snapshot` property, and report dangling foreign keys, duplicate ids, nulls in required fields, malformed arrays, and timestamps with an offset, without `Z` or with fractional seconds. They also accept a few things this specification forbids: unpadded date and time components, boolean spellings other than `true` and `false`, a byte order mark, `\r\n` line endings, and the representation options of section 3.2. The reference validator checks those itself. Pin `frictionless>=5.18,<6`.
+
+## 10. Out of scope
+
+Topics deliberately left out of 1.0:
+
+- **Comparing snapshots.** Ids carry no meaning across snapshots. The only reliable cross-snapshot key is (`origin_system`, `origin_id`) for source documents; statements, claims and actors cannot be matched between two snapshots, and consumers that update from a newer snapshot regenerate their derived data. A later version could let producers declare stable ids per resource, with rules for when an id must change.
+- **Monitoring actor reconciliation.** Raw aliases are kept on statements, but how they map to actors is not recorded.
+- **Inference methods.** How statements, claims and actors are inferred is up to the producer. The specification only records which tool and version produced each statement and claim, and the producer's prose description of the processes (section 4.2).
+
+## Appendix A. Example descriptor
+
+A complete `datapackage.json` for a bundle that carries every standard field, one flex field (`paywalled`) and one corpus attribute, with `published_at` declared at day precision. It validates with frictionless-py 5.18 to 5.21. Producers can start from it and delete the conventional fields they do not use.
+
+```json
+{
+  "$schema": "https://datapackage.org/profiles/2.0/datapackage.json",
+  "name": "swiss-dailies",
+  "title": "Swiss daily newspapers",
+  "created": "2026-10-29T10:11:00Z",
+  "snapshot": {
+    "spec_version": "1.0.0",
+    "producer": {"name": "snapshot-builder", "version": "0.4.2"},
+    "statement_inference": {"description": "Statements extracted from each document by Karaage; see its release notes for the model per version."},
+    "claim_inference": {"description": "Statements by the same reconciled actor grouped when semantically similar and published within 7 days of each other. Aliases reconciled by name clustering and manual review. start_date and end_date are the earliest and latest publication dates of the documents of a claim's statements."},
+    "corpus_attributes": [
+      {"name": "country", "value": "CH", "description": "Country of the outlets (ISO 3166-1 alpha-2)."}
+    ]
+  },
+  "resources": [
+    {
+      "name": "source_documents",
+      "type": "table",
+      "path": "data/source_documents.csv",
+      "format": "csv",
+      "mediatype": "text/csv",
+      "encoding": "utf-8",
+      "schema": {
+        "fields": [
+          {"name": "id", "type": "string", "constraints": {"required": true}, "description": "Document id, unique in the snapshot."},
+          {"name": "text", "type": "string", "constraints": {"required": true}, "description": "Full text of the document; reference for statement offsets."},
+          {"name": "origin_system", "type": "string", "constraints": {"required": true}, "description": "System the document was obtained from, e.g. newsapi."},
+          {"name": "origin_id", "type": "string", "constraints": {"required": true}, "description": "Id of the document in origin_system."},
+          {"name": "type", "type": "string", "constraints": {"required": true}, "description": "Kind of document, e.g. article."},
+          {"name": "updated_at", "type": "datetime", "format": "%Y-%m-%dT%H:%M:%SZ", "constraints": {"required": true}, "description": "Last time this document was created or modified in the corpus (UTC)."},
+          {"name": "published_at", "type": "date", "description": "Publication date (day precision)."},
+          {"name": "title", "type": "string", "description": "Headline or title."},
+          {"name": "url", "type": "string", "format": "uri", "description": "Public URL of the document."},
+          {"name": "outlet", "type": "string", "description": "Name of the publishing outlet."},
+          {"name": "language", "type": "string", "description": "BCP 47 language tag of the document."},
+          {"name": "main_point", "type": "string", "description": "The document's main point, as identified by the producer's analysis."},
+          {"name": "monitoring_report_path", "type": "string", "description": "Path of the latest processing monitoring report, relative to the bundle root and starting with monitoring/."},
+          {"name": "paywalled", "type": "boolean", "description": "Flex: true when the article was behind a paywall at collection time."}
+        ],
+        "primaryKey": ["id"]
+      }
+    },
+    {
+      "name": "inferred_actors",
+      "type": "table",
+      "path": "data/inferred_actors.csv",
+      "format": "csv",
+      "mediatype": "text/csv",
+      "encoding": "utf-8",
+      "schema": {
+        "fields": [
+          {"name": "id", "type": "string", "constraints": {"required": true}, "description": "Actor id, unique in the snapshot."},
+          {"name": "canonical_name", "type": "string", "constraints": {"required": true}, "description": "Canonical name of the actor."},
+          {"name": "kind", "type": "string", "constraints": {"enum": ["person", "organisation"]}, "description": "Kind of actor: person or organisation; null when unknown."}
+        ],
+        "primaryKey": ["id"]
+      }
+    },
+    {
+      "name": "inferred_statements",
+      "type": "table",
+      "path": "data/inferred_statements.csv",
+      "format": "csv",
+      "mediatype": "text/csv",
+      "encoding": "utf-8",
+      "schema": {
+        "fields": [
+          {"name": "id", "type": "string", "constraints": {"required": true}, "description": "Statement id, unique in the snapshot."},
+          {"name": "source_document_id", "type": "string", "constraints": {"required": true}, "description": "Document the statement was inferred from."},
+          {"name": "claim_id", "type": "string", "description": "Claim the statement belongs to; null when set aside."},
+          {"name": "text", "type": "string", "constraints": {"required": true}, "description": "The statement, in English."},
+          {"name": "inferred_at", "type": "datetime", "format": "%Y-%m-%dT%H:%M:%SZ", "constraints": {"required": true}, "description": "When the statement was inferred (UTC)."},
+          {"name": "inference_tool", "type": "string", "constraints": {"required": true}, "description": "Name of the statement inference tool."},
+          {"name": "inference_version", "type": "string", "constraints": {"required": true}, "description": "Version of the statement inference tool."},
+          {"name": "source_text_length", "type": "integer", "constraints": {"required": true, "minimum": 1}, "description": "Length of the document text at inference time, in code points."},
+          {"name": "char_start", "type": "integer", "constraints": {"required": true, "minimum": 0}, "description": "Start of the source excerpt, 0-based, inclusive, in code points."},
+          {"name": "char_end", "type": "integer", "constraints": {"required": true, "minimum": 1}, "description": "End of the source excerpt, exclusive, in code points."},
+          {"name": "text_short", "type": "string", "description": "A shorter version of the statement, in English."},
+          {"name": "raw_actor_aliases", "type": "array", "description": "Names given to the speaker by statement inference, before reconciliation (JSON array)."}
+        ],
+        "primaryKey": ["id"],
+        "foreignKeys": [{"fields": ["source_document_id"], "reference": {"resource": "source_documents", "fields": ["id"]}}, {"fields": ["claim_id"], "reference": {"resource": "inferred_claims", "fields": ["id"]}}]
+      }
+    },
+    {
+      "name": "inferred_claims",
+      "type": "table",
+      "path": "data/inferred_claims.csv",
+      "format": "csv",
+      "mediatype": "text/csv",
+      "encoding": "utf-8",
+      "schema": {
+        "fields": [
+          {"name": "id", "type": "string", "constraints": {"required": true}, "description": "Claim id, unique in the snapshot."},
+          {"name": "actor_id", "type": "string", "constraints": {"required": true}, "description": "The actor making the claim."},
+          {"name": "text", "type": "string", "constraints": {"required": true}, "description": "The claim, restated as one English text."},
+          {"name": "inferred_at", "type": "datetime", "format": "%Y-%m-%dT%H:%M:%SZ", "constraints": {"required": true}, "description": "When the claim was inferred (UTC)."},
+          {"name": "inference_tool", "type": "string", "constraints": {"required": true}, "description": "Name of the claim inference tool."},
+          {"name": "inference_version", "type": "string", "constraints": {"required": true}, "description": "Version of the claim inference tool."},
+          {"name": "start_date", "type": "date", "description": "First day of the period over which the actor made the claim."},
+          {"name": "end_date", "type": "date", "description": "Last day of the period over which the actor made the claim."}
+        ],
+        "primaryKey": ["id"],
+        "foreignKeys": [{"fields": ["actor_id"], "reference": {"resource": "inferred_actors", "fields": ["id"]}}]
+      }
+    }
+  ]
+}
+```
+
+## Appendix B. Changes
+
+| Version | Date | Changes |
+| --- | --- | --- |
+| 1.0.0 | 29 October 2026 | First release. |

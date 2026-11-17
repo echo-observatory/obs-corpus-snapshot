@@ -80,6 +80,8 @@ pip install -e ".[test]"
 pytest
 ```
 
+Or, with [uv](https://docs.astral.sh/uv/) and the exact dependency versions pinned in `uv.lock`: `uv sync --extra test`, then `uv run pytest`. Programs that install the validator at a tag, such as `obs-corpus-assembler`, use `uv sync --frozen`, which needs `uv.lock`.
+
 - `src/obs_corpus_snapshot/rules.py`: what the specification defines (standard resources and fields, formats, issue codes), per version.
 - `src/obs_corpus_snapshot/validator.py`: the checks; `report.py`: issues and reports; `cli.py`: the command line.
 - `tests/`: one or more tests per issue code. Two tests tie the code to the specification: Appendix A must equal the example descriptor, and the code tables of sections 7.1 and 7.2 and the field tables of section 5 must match `rules.py`. Change them together.

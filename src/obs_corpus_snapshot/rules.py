@@ -176,7 +176,7 @@ RULES_2_0 = Rules(
         for r in (SOURCE_DOCUMENTS, INFERRED_ACTORS, INFERRED_STATEMENTS, INFERRED_CLAIMS)
     },
     snapshot_properties=frozenset(
-        {"spec_version", "producer", "statement_inference", "claim_inference", "corpus_attributes", "reports"}
+        {"spec_version", "producer", "statement_inference", "claim_inference", "corpus_attributes", "reports", "revisions"}
     ),
     paired_fields=(("inferred_claims", "start_date", "end_date"),),
 )
@@ -237,6 +237,7 @@ CODES: dict[str, Code] = {
         Code("aliases-invalid", "error", "raw_actor_aliases is not a non-empty array of non-empty strings."),
         Code("report-invalid", "error", "snapshot.reports or one of its entries breaks section 4.4, or reports/index.html is missing."),
         Code("report-link-invalid", "error", "A link template breaks section 4.4, or a row's link leads to an absent file."),
+        Code("revision-invalid", "error", "snapshot.revisions or one of its entries breaks section 4.5."),
         Code("table-invalid", "error", "frictionless reports another error on a resource."),
         Code("statement-set-aside", "warning", "Some statements have a null claim_id."),
         Code("actor-without-claims", "warning", "No claim references an actor."),
@@ -247,6 +248,7 @@ CODES: dict[str, Code] = {
         Code("text-not-normalised", "warning", "A document's text is not in Unicode NFC, or contains \\r."),
         Code("flex-name-style", "warning", "A flex field name does not match ^[a-z][a-z0-9_]*$."),
         Code("recommended-property-missing", "warning", "title or an inference description is missing."),
+        Code("layer-stale", "warning", "A later revision changed what a revision read, and nothing wrote that revision's output again."),
         Code("spec-version-newer-minor", "warning", "The bundle declares a minor version newer than the validator knows."),
     )
 }

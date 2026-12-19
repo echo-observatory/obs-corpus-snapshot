@@ -74,6 +74,7 @@ The rules most often gotten wrong, all checked by the validator:
 - Offsets (`char_start`, `char_end`, `source_text_length`) count Unicode code points, like Python `str` indices, not bytes or UTF-16 units.
 - Statement and claim texts are in English, whatever the language of the document.
 - Reports and other files for a person go under `reports/`, with `reports/index.html` as the page to open first; `snapshot.reports` lists them, and its link templates must lead every row to a file of the bundle (section 4.4).
+- Software that changes a bundle after its creation (a map, a correction) appends an entry to `snapshot.revisions`, saying what it read and wrote, and keeps the earlier entries as they are (section 4.5).
 - In the descriptor, every field has a `type` and a non-empty `description`; standard fields keep the types, formats, `required` constraints and keys of Appendix A; no `dialect`, `missingValues`, `fieldsMatch`, `trueValues` or other representation options.
 
 ## Development

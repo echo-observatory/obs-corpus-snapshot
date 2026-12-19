@@ -72,7 +72,7 @@ reports/               optional: what a person reads (section 4.4)
 - The descriptor and the four CSV paths above are fixed (MUST), so a consumer can read the tables without parsing the descriptor. Each standard table's file is named after its resource (section 5).
 - Reports, logs and any other file meant for a person go under `reports/`, which section 4.4 describes.
 - The bundle is distributed as a zip with `datapackage.json` at the archive root, not inside an enclosing folder. The unpacked folder is an equally valid form.
-- Recommended file name: `<corpus slug>_<created as YYYYMMDDTHHMMSSZ>.zip`, e.g. `swiss-dailies_20261029T101100Z.zip`.
+- Recommended file name: `<corpus slug>_<created as YYYYMMDDTHHMMSSZ>.zip`, e.g. `swiss-dailies_20261029T101100Z.zip`; for a bundle with revisions (section 4.5), `<corpus slug>_<created>_r<N>.zip`, where N is its last revision, e.g. `swiss-dailies_20261029T101100Z_r1.zip`.
 - The bundle MAY contain other files (a README, for instance). Consumers MUST ignore files they do not know.
 
 ### 3.2 CSV dialect
@@ -131,6 +131,7 @@ Everything specific to this specification sits under one custom top-level proper
 | `claim_inference.description` | SHOULD | Prose: how statements were grouped into claims (time window, similarity), how actors were reconciled, and, when claims carry `start_date` and `end_date`, how those dates were determined. |
 | `corpus_attributes` | MAY | List of corpus-level flex attributes, each an object with `name`, `value` and `description`. |
 | `reports` | MAY | List of the reports under `reports/`, with where each shows the items of the tables (section 4.4). |
+| `revisions` | MAY | Ordered list of the revisions made to the bundle after it was created (section 4.5). |
 
 `statement_inference` and `claim_inference` MAY carry further keys (parameters, model names); consumers MUST NOT rely on them. In `corpus_attributes`, `name` MUST match `^[a-z][a-z0-9_]*$` and be unique in the list, `value` is any JSON value, and `description` MUST be a non-empty string.
 
@@ -181,6 +182,55 @@ Example: a report of claim inference with a page per actor, which anchors each c
 ```
 
 The reference validator checks that every listed report exists, that every template names a declared resource and its fields, and that every row's link leads to a file of the bundle. It does not check fragments.
+
+### 4.5 Revisions
+
+A snapshot keeps being worked on after its producer writes it: a map is added, enrichments come on top of the claims, a person corrects actor reconciliation. Each such change is a **revision**, recorded in `snapshot.revisions`. A revision keeps the snapshot's identity and its ids. It is either:
+
+- **additive:** it adds a resource, a field or a report and changes no existing cell (a map, an enrichment);
+- **corrective:** it adds, changes or removes rows or cells of any resource (a manual reconciliation).
+
+Running statement or claim inference again, for new documents or with a new tool version, makes a new snapshot with a new `created`, not a revision. Resuming a crashed producer run is not a revision either: the run still yields one bundle, and the producer's own report records the resume.
+
+**List.** `snapshot.revisions` is a list of objects in the order the revisions were made. Software that revises a bundle appends its entry, and never rewrites earlier ones. `producer` and `created` keep describing the creation of the snapshot, which counts as revision 0.
+
+| Key | Status | Content |
+| --- | --- | --- |
+| `revision` | MUST | Integer: 1, 2, … in list order, with no gaps. |
+| `at` | MUST | When the revision was made, in the timestamp format of section 3.3; not earlier than `created`, nor than the previous revision's `at`. |
+| `tool` | MUST | An object: `name`, the software that made the revision, and `version`, its version. A hand edit uses `{"name": "manual"}`, with no version. |
+| `description` | MUST | Non-empty prose: what was added or changed, and why. |
+| `writes` | MUST | Non-empty list of what the revision added, changed or removed. |
+| `reads` | MUST | List, possibly empty, of what it was computed from. |
+
+Entries MAY carry further keys, such as the settings of the tool; consumers MUST NOT rely on them.
+
+**Items.** An item of `writes` or `reads` is one of:
+
+- a resource name (`claim_map`), which covers all its fields;
+- a field, written `resource.field` (`inferred_claims.text`);
+- a path under `reports/`, with the path rules of section 4.4: a file, or a folder ending with `/` (`reports/map/`), which covers everything in it.
+
+Two items overlap when they are equal, when one is a resource and the other one of its fields, or when one is a folder and the other a path in it. Items are names, not checked against the declared resources: a corrective revision may remove what it names.
+
+**Identity.** The slug and `created` still name the snapshot; the number of its last revision names one version of it, as in the recommended file name (section 3.1). Within one snapshot, an id never names a different row in a later revision; a corrective revision may remove ids or add new ones.
+
+**Stale layers.** A revision computed from content that a later revision changed may be out of date. Revision *i* is **stale** when a later revision *j* writes an item that overlaps one *i* read, and neither *j* nor a revision after it writes again everything *i* wrote. An item is written again by an equal item, by its resource, or by a folder that holds it. The validator warns about it (`layer-stale`); it does not check that entries are truthful, so a change nobody records goes unnoticed.
+
+Example: a map, then a manual merge of two actors.
+
+```json
+"revisions": [
+  {"revision": 1, "at": "2026-12-18T09:00:00Z", "tool": {"name": "docs-to-map", "version": "1.1.0"},
+   "description": "Added claim_map: positions and clusters of the claims.",
+   "reads": ["inferred_claims.id", "inferred_claims.text"], "writes": ["claim_map", "reports/map/"], "settings": {}},
+  {"revision": 2, "at": "2026-12-19T14:30:00Z", "tool": {"name": "manual"},
+   "description": "Merged actor a-12 into a-7 (same minister, two spellings).",
+   "reads": [], "writes": ["inferred_actors", "inferred_claims.actor_id"]}
+]
+```
+
+The map is not stale: revision 2 changes nothing it read. Had revision 2 changed `inferred_claims.text`, revision 1 would be stale until a later revision wrote `claim_map` and `reports/map/` again.
 
 ## 5. Resources
 
@@ -328,6 +378,7 @@ Each problem is reported once, under one code: a problem that frictionless alrea
 | `aliases-invalid` | `raw_actor_aliases` is not a non-empty array of non-empty strings. | custom |
 | `report-invalid` | `snapshot.reports` is not a list, or an entry breaks section 4.4: a missing or empty key, a `path` that is not of the required form or points to a file absent from the bundle, `links` that is not an object of strings; or `reports/index.html` is missing while reports are listed. | custom |
 | `report-link-invalid` | A link template breaks section 4.4: it names a resource that is not declared or a field its resource does not declare, has a brace outside a placeholder, a scheme, a query or a backslash, or does not lead under `reports/`; or, for a row, its link leads to a file absent from the bundle. Fragments are not checked. | custom |
+| `revision-invalid` | `snapshot.revisions` is not a list, or an entry breaks section 4.5: a missing or ill-typed key, revision numbers that are not 1…n, an `at` in the wrong format, earlier than `created` or than the previous entry's, a `tool` without a name, or without a version though not `manual`, an empty `writes`, or a `reads` or `writes` item that is not a resource name, a `resource.field` or a path under `reports/`. | custom |
 | `table-invalid` | frictionless reports an error on a resource that no code above covers. The message names frictionless's error type. | frictionless |
 
 ### 7.2 Warnings
@@ -343,6 +394,7 @@ Each problem is reported once, under one code: a problem that frictionless alrea
 | `text-not-normalised` | A document's `text` is not in Unicode NFC, or contains `\r` (section 3.4). |
 | `flex-name-style` | A flex field name does not match `^[a-z][a-z0-9_]*$`. |
 | `recommended-property-missing` | `title`, `snapshot.statement_inference.description` or `snapshot.claim_inference.description` is missing. |
+| `layer-stale` | A revision is stale (section 4.5): a later revision writes an item that overlaps one it read, and neither that revision nor a later one writes again everything it wrote. The message names both revisions. |
 | `spec-version-newer-minor` | The bundle declares a minor version newer than the validator knows. The validator then treats fields it does not know as flex fields and resources it does not know as extra resources, and ignores `snapshot` properties it does not know. |
 
 Other SHOULD rules of this specification, such as the spelling of new `source_documents.type` values or copying descriptions from Appendix A, are not checked.
@@ -438,13 +490,13 @@ frictionless-py also accepts a few things this specification forbids: unpadded d
 
 Topics deliberately left out of 2.0:
 
-- **Comparing snapshots.** Ids carry no meaning across snapshots. The only reliable cross-snapshot key is (`origin_system`, `origin_id`) for source documents; statements, claims and actors cannot be matched between two snapshots, and consumers that update from a newer snapshot regenerate their derived data. A later version could let producers declare stable ids per resource, with rules for when an id must change.
+- **Comparing snapshots.** Ids carry no meaning across snapshots, though they keep theirs across the revisions of one snapshot (section 4.5). The only reliable cross-snapshot key is (`origin_system`, `origin_id`) for source documents; statements, claims and actors cannot be matched between two snapshots, and consumers that update from a newer snapshot regenerate their derived data. A later version could let producers declare stable ids per resource, with rules for when an id must change.
 - **Monitoring actor reconciliation.** Raw aliases are kept on statements, but how they map to actors is not recorded.
 - **Inference methods.** How statements, claims and actors are inferred is up to the producer. The specification only records which tool and version produced each statement and claim, and the producer's prose description of the processes (section 4.2).
 
 ## Appendix A. Example descriptor
 
-A complete `datapackage.json` for a bundle that carries every standard field, one flex field (`paywalled`), one corpus attribute and one report, with `published_at` declared at day precision. It validates with frictionless-py 5.19 to 5.21, and is the descriptor of the example bundle `examples/swiss-dailies/` in the specification's repository. Producers can start from it and delete the conventional fields they do not use.
+A complete `datapackage.json` for a bundle that carries every standard field, one flex field (`paywalled`), one corpus attribute, one report and one revision, with `published_at` declared at day precision. It validates with frictionless-py 5.19 to 5.21, and is the descriptor of the example bundle `examples/swiss-dailies/` in the specification's repository. Producers can start from it and delete the conventional fields they do not use.
 
 ```json
 {
@@ -465,6 +517,11 @@ A complete `datapackage.json` for a bundle that carries every standard field, on
        "description": "How statements were inferred, with a page per document that anchors each of its statements.",
        "links": {"source_documents": "reports/statements/{id}.html",
                  "inferred_statements": "reports/statements/{source_document_id}.html#{id}"}}
+    ],
+    "revisions": [
+      {"revision": 1, "at": "2026-10-30T08:15:00Z", "tool": {"name": "manual"},
+       "description": "Renamed actor-3, given as Die regionalen Verkehrsbetriebe, to its English name.",
+       "reads": [], "writes": ["inferred_actors.canonical_name"]}
     ]
   },
   "resources": [
@@ -567,4 +624,4 @@ A complete `datapackage.json` for a bundle that carries every standard field, on
 | Version | Date | Changes |
 | --- | --- | --- |
 | 1.0.0 | 29 October 2026 | First release. |
-| 2.0.0 | not released | Reports: `reports/` replaces `monitoring/`, with `reports/index.html` as the page to open first; `snapshot.reports` lists the reports, with link templates from the rows of each resource to the pages that show them (section 4.4). `source_documents.monitoring_report_path` and the error `monitoring-report-invalid` are removed; the errors `report-invalid` and `report-link-invalid` are added. The short version moves from statements to claims: `inferred_statements.text_short` is removed, and `inferred_claims.text_short` added (conventional). |
+| 2.0.0 | not released | Reports: `reports/` replaces `monitoring/`, with `reports/index.html` as the page to open first; `snapshot.reports` lists the reports, with link templates from the rows of each resource to the pages that show them (section 4.4). `source_documents.monitoring_report_path` and the error `monitoring-report-invalid` are removed; the errors `report-invalid` and `report-link-invalid` are added. The short version moves from statements to claims: `inferred_statements.text_short` is removed, and `inferred_claims.text_short` added (conventional). Revisions: `snapshot.revisions` records the changes made to a bundle after its creation, with the error `revision-invalid`, the warning `layer-stale`, and the file name `<slug>_<created>_r<N>.zip` (section 4.5). |

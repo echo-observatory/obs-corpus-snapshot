@@ -32,6 +32,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path, PurePosixPath
 from typing import Any, Iterable, Iterator
+from urllib.parse import quote, unquote
 
 from .report import IssueCollector, Report
 from .rules import (
@@ -40,6 +41,8 @@ from .rules import (
     FLEX_NAME_RE,
     FORBIDDEN_FIELD_OPTIONS,
     FORBIDDEN_SCHEMA_OPTIONS,
+    REPORTS_FOLDER,
+    REPORTS_INDEX,
     SLUG_RE,
     SPEC_VERSION_RE,
     TIMESTAMP_FORMAT,
@@ -49,6 +52,10 @@ from .rules import (
     Rules,
     rules_for,
 )
+
+#: A placeholder of a link template (section 4.4), and the start of a URL scheme.
+PLACEHOLDER_RE = re.compile(r"\{([^{}]*)\}")
+SCHEME_RE = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*:")
 
 #: Upper bound on the errors frictionless collects; reaching it is flagged in the stats.
 FRICTIONLESS_ERROR_LIMIT = 1_000_000
@@ -198,6 +205,16 @@ class _ResourceInfo:
 # --------------------------------------------------------------------------- validation
 
 
+@dataclass
+class _Link:
+    """A link template of a report (section 4.4), checked against its resource's fields."""
+
+    report: str  # the report's path
+    resource: str
+    template: str
+    fields: tuple[str, ...]
+
+
 class _Validation:
     def __init__(self, bundle: _Bundle, display_path: str) -> None:
         self.bundle = bundle
@@ -225,6 +242,10 @@ class _Validation:
         self.referenced_claims: set[str] = set()
         self.set_aside = 0
         self.changed_docs: set[str] = set()
+        # Reports (section 4.4): templates as listed, then the usable ones by resource.
+        self.templates: list[tuple[str, str, Any]] = []
+        self.links: dict[str, list[_Link]] = {}
+        self.files: dict[str, bool] = {}
 
     # -- issue helpers
 
@@ -242,6 +263,7 @@ class _Validation:
         self._check_package_properties(desc)
         self._check_snapshot_object(desc)
         self._check_resources(desc)
+        self._check_link_templates()
         self._check_bytes()
         effective = self._effective_descriptor(desc)
         self._run_frictionless(effective)
@@ -274,7 +296,7 @@ class _Validation:
         if not isinstance(version, str) or not SPEC_VERSION_RE.match(version):
             self.add(
                 "spec-version-unsupported",
-                f"snapshot.spec_version must be a MAJOR.MINOR.PATCH string, e.g. \"1.0.0\", not {_show(version)}",
+                f"snapshot.spec_version must be a MAJOR.MINOR.PATCH string, e.g. \"2.0.0\", not {_show(version)}",
             )
             return False
         major, minor, _ = (int(x) for x in version.split("."))
@@ -327,6 +349,8 @@ class _Validation:
                 self.add(bad, f"snapshot.{key}.description must be a string", kind=key)
         if "corpus_attributes" in snapshot:
             self._check_corpus_attributes(snapshot["corpus_attributes"])
+        if "reports" in snapshot:
+            self._check_reports(snapshot["reports"])
         assert self.rules is not None
         for key in snapshot:
             if key not in self.rules.snapshot_properties and not self.newer_minor:
@@ -357,6 +381,104 @@ class _Validation:
                 seen.add(name)
             if not _nonempty_str(attr["description"]):
                 self.add(bad, f"{where}: description must be a non-empty string", kind=where)
+
+    # -- reports (section 4.4)
+
+    def _is_file(self, path: str) -> bool:
+        if path not in self.files:
+            self.files[path] = (self.root / path).is_file()
+        return self.files[path]
+
+    def _report_path_problem(self, path: str, *, must_exist: bool = True) -> str | None:
+        """Why path is not a file under reports/ as section 4.4 requires, or None."""
+        if "\\" in path:
+            return "the path uses backslashes; use /"
+        segments = path.split("/")
+        if segments[0] != REPORTS_FOLDER or len(segments) < 2:
+            return f"the path does not start with {REPORTS_FOLDER}/"
+        if any(s in ("", ".", "..") for s in segments):
+            return "the path has empty, . or .. segments"
+        if must_exist and not self._is_file(path):
+            return "the path points to a file absent from the bundle"
+        return None
+
+    def _check_reports(self, reports: Any) -> None:
+        bad = "report-invalid"
+        if not isinstance(reports, list):
+            self.add(bad, "snapshot.reports must be a list", kind="list")
+            return
+        for i, entry in enumerate(reports):
+            where = f"snapshot.reports[{i}]"
+            if not isinstance(entry, dict):
+                self.add(bad, f"{where} must be an object", kind=where)
+                continue
+            for key in ("path", "step", "description", "mediatype"):
+                if not _nonempty_str(entry.get(key)):
+                    self.add(bad, f"{where}: {key} must be a non-empty string", kind=f"{where}.{key}")
+            path = entry.get("path")
+            if _nonempty_str(path):
+                problem = self._report_path_problem(path)
+                if problem:
+                    self.add(bad, f"{where}: {problem} (found {path!r})", kind=f"{where}.path")
+            links = entry.get("links")
+            if links is None:
+                continue
+            if not isinstance(links, dict) or not all(isinstance(t, str) for t in links.values()):
+                self.add(bad, f"{where}: links must be an object from resource names to template strings", kind=f"{where}.links")
+                continue
+            for resource, template in links.items():
+                self.templates.append((path if isinstance(path, str) else where, resource, template))
+        if reports and not self._is_file(REPORTS_INDEX):
+            self.add(bad, f"{REPORTS_INDEX} is missing, though snapshot.reports lists reports", kind="index")
+
+    def _check_link_templates(self) -> None:
+        bad = "report-link-invalid"
+        for report, resource, template in self.templates:
+            where = f"{report}, link of {resource}"
+            info = self.resources.get(resource)
+            if info is None:
+                self.add(bad, f"{where}: {resource!r} is not a declared resource", kind=f"{where}.resource")
+                continue
+            names = PLACEHOLDER_RE.findall(template)
+            rest = PLACEHOLDER_RE.sub("x", template)
+            unknown = [n for n in names if n not in info.field_names]
+            if unknown:
+                self.add(bad, f"{where}: {template!r} names fields {resource} does not declare: {', '.join(unknown)}",
+                         resource=resource, kind=f"{where}.fields")
+                continue
+            if "{" in rest or "}" in rest:
+                problem = "a brace stands outside a placeholder"
+            elif SCHEME_RE.match(rest):
+                problem = "it carries a scheme"
+            elif "?" in rest:
+                problem = "it carries a query"
+            elif "\\" in rest:
+                problem = "it carries a backslash"
+            else:
+                problem = self._report_path_problem(unquote(rest.split("#", 1)[0]), must_exist=False)
+            if problem:
+                self.add(bad, f"{where}: {problem} (found {template!r})", resource=resource, kind=f"{where}.form")
+                continue
+            self.links.setdefault(resource, []).append(_Link(report, resource, template, tuple(names)))
+
+    def _check_row_link(self, info: _ResourceInfo, rn: int, row: dict[str, str | None], link: _Link) -> None:
+        values = {}
+        for name in link.fields:
+            value = self._ok(info, rn, row, name)
+            if value is None:
+                return  # a null value: the row has no link
+            values[name] = quote(value, safe="")
+        href = PLACEHOLDER_RE.sub(lambda m: values[m.group(1)], link.template)
+        problem = self._report_path_problem(unquote(href.split("#", 1)[0]))
+        if problem:
+            self.add(
+                "report-link-invalid",
+                f"{link.report}, link of {link.resource}: {problem} (found {href!r})",
+                resource=info.name,
+                kind=f"{link.report}|{link.template}|{problem}",
+                row_id=row.get("id"),
+                row_number=rn,
+            )
 
     # -- stage 1: resources, schemas and fields
 
@@ -900,6 +1022,8 @@ class _Validation:
                 self._check_forms(info, rn, row, forms)
                 if handler:
                     handler(info, rn, row)
+                for link in self.links.get(name, ()):
+                    self._check_row_link(info, rn, row, link)
             if name not in self.unreadable:
                 self.row_counts[name] = count
         self._check_cross_references(usable)
@@ -946,29 +1070,6 @@ class _Validation:
                 )
         if "published_at" in info.types and row.get("published_at") is None:
             self.add("published-at-missing", "some documents have no published_at", field="published_at", kind="null", **loc)
-        path = self._ok(info, rn, row, "monitoring_report_path")
-        if path is not None:
-            problem = self._monitoring_problem(path)
-            if problem:
-                self.add(
-                    "monitoring-report-invalid",
-                    f"{problem} (found {path!r})",
-                    field="monitoring_report_path",
-                    kind=problem,
-                    **loc,
-                )
-
-    def _monitoring_problem(self, path: str) -> str | None:
-        if "\\" in path:
-            return "the path uses backslashes; use /"
-        segments = path.split("/")
-        if segments[0] != "monitoring" or len(segments) < 2:
-            return "the path does not start with monitoring/"
-        if any(s in ("", ".", "..") for s in segments):
-            return "the path has empty, . or .. segments"
-        if not (self.root / path).is_file():
-            return "the path points to a file absent from the bundle"
-        return None
 
     def _actor_row(self, info: _ResourceInfo, rn: int, row: dict[str, str | None]) -> None:
         actor_id = row.get("id")

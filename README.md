@@ -2,7 +2,9 @@
 
 Reference validator for the **Observatory Corpus Snapshot Specification** of the DTU RSO Observatory, and the specification itself.
 
-A snapshot is a zip (or a folder) holding a corpus of source documents together with the actors, statements and claims inferred from them, as a [Frictionless Data Package v2](https://datapackage.org/). The specification, [snapshot-specification-1.0.md](snapshot-specification-1.0.md), describes the format for the people and AI agents who produce or read snapshots. This package checks that a bundle conforms to it. Where the two disagree, the validator is the reference (specification, section 7).
+A snapshot is a zip (or a folder) holding a corpus of source documents together with the actors, statements and claims inferred from them, as a [Frictionless Data Package v2](https://datapackage.org/). The specification, [snapshot-specification-2.0.md](snapshot-specification-2.0.md), describes the format for the people and AI agents who produce or read snapshots. This package checks that a bundle conforms to it. Where the two disagree, the validator is the reference (specification, section 7).
+
+**Version 2.0.0 is a draft, on `main`, not released.** Bundles conform to 1.0.0 until it is: the specification and the validator of 1.0.0 are at the tag `v1.0.0`, which producers install. This version of the validator checks bundles of major version 2 only.
 
 ## Install
 
@@ -71,6 +73,7 @@ The rules most often gotten wrong, all checked by the validator:
 - Values: timestamps `YYYY-MM-DDTHH:MM:SSZ` in UTC, dates `YYYY-MM-DD`, booleans `true`/`false`, lists as JSON arrays.
 - Offsets (`char_start`, `char_end`, `source_text_length`) count Unicode code points, like Python `str` indices, not bytes or UTF-16 units.
 - Statement and claim texts are in English, whatever the language of the document.
+- Reports and other files for a person go under `reports/`, with `reports/index.html` as the page to open first; `snapshot.reports` lists them, and its link templates must lead every row to a file of the bundle (section 4.4).
 - In the descriptor, every field has a `type` and a non-empty `description`; standard fields keep the types, formats, `required` constraints and keys of Appendix A; no `dialect`, `missingValues`, `fieldsMatch`, `trueValues` or other representation options.
 
 ## Development

@@ -6,7 +6,7 @@ import json
 import re
 
 from obs_corpus_snapshot import ERROR_CODES, WARNING_CODES, validate
-from obs_corpus_snapshot.rules import RULES_1_0
+from obs_corpus_snapshot.rules import RULES_2_0
 
 from .conftest import EXAMPLE, SPEC
 
@@ -19,7 +19,7 @@ def test_example_is_valid_without_warnings():
     report = validate(EXAMPLE)
     assert report.valid, report.format_text()
     assert report.warnings == []
-    assert report.spec_version == "1.0.0"
+    assert report.spec_version == "2.0.0"
     assert report.stats["rows"] == {
         "source_documents": 2,
         "inferred_actors": 3,
@@ -51,7 +51,7 @@ def test_error_and_warning_tables_match_the_code():
 
 def test_field_tables_match_the_rules():
     text = spec_text()
-    for resource in RULES_1_0.resources.values():
+    for resource in RULES_2_0.resources.values():
         section = re.search(rf"### 5\.\d [^\n]*\(`{resource.name}`\)\n(.*?)\n### ", text + "\n### ", re.S).group(1)
         rows = re.findall(r"^\| `([a-z_]+)` \| ([^|]+) \| (required|conventional) \| (yes|no) \|", section, re.M)
         assert [r[0] for r in rows] == [f.name for f in resource.fields], resource.name

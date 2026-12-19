@@ -16,6 +16,11 @@
        "description": "How statements were inferred, with a page per document that anchors each of its statements.",
        "links": {"source_documents": "reports/statements/{id}.html",
                  "inferred_statements": "reports/statements/{source_document_id}.html#{id}"}}
+    ],
+    "revisions": [
+      {"revision": 1, "at": "2026-10-30T08:15:00Z", "tool": {"name": "manual"},
+       "description": "Renamed actor-3, given as Die regionalen Verkehrsbetriebe, to its English name.",
+       "reads": [], "writes": ["inferred_actors.canonical_name"]}
     ]
   },
   "resources": [

@@ -57,6 +57,9 @@ from .rules import (
 PLACEHOLDER_RE = re.compile(r"\{([^{}]*)\}")
 SCHEME_RE = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*:")
 
+#: An item of a revision's writes or reads that names a resource or a field (section 4.5).
+REVISION_ITEM_RE = re.compile(r"[a-z0-9][a-z0-9_-]*(\.[^./][^/]*)?\Z")
+
 #: Upper bound on the errors frictionless collects; reaching it is flagged in the stats.
 FRICTIONLESS_ERROR_LIMIT = 1_000_000
 
@@ -351,6 +354,8 @@ class _Validation:
             self._check_corpus_attributes(snapshot["corpus_attributes"])
         if "reports" in snapshot:
             self._check_reports(snapshot["reports"])
+        if "revisions" in snapshot:
+            self._check_revisions(snapshot["revisions"], desc.get("created"))
         assert self.rules is not None
         for key in snapshot:
             if key not in self.rules.snapshot_properties and not self.newer_minor:
@@ -479,6 +484,84 @@ class _Validation:
                 row_id=row.get("id"),
                 row_number=rn,
             )
+
+    # -- revisions (section 4.5)
+
+    def _revision_item_problem(self, item: Any) -> str | None:
+        if not isinstance(item, str) or not item:
+            return "an item must be a non-empty string"
+        if item.startswith(f"{REPORTS_FOLDER}/"):
+            if item == f"{REPORTS_FOLDER}/":
+                return None
+            return self._report_path_problem(item[:-1] if item.endswith("/") else item, must_exist=False)
+        if not REVISION_ITEM_RE.match(item):
+            return f"{item!r} is not a resource name, a resource.field or a path under {REPORTS_FOLDER}/"
+        return None
+
+    def _check_revisions(self, revisions: Any, created: Any) -> None:
+        bad = "revision-invalid"
+        if not isinstance(revisions, list):
+            self.add(bad, "snapshot.revisions must be a list", kind="list")
+            return
+        valid: list[dict[str, Any]] = []
+        previous = created if isinstance(created, str) and TIMESTAMP_RE.match(created) else None
+        for i, entry in enumerate(revisions):
+            where = f"snapshot.revisions[{i}]"
+            if not isinstance(entry, dict):
+                self.add(bad, f"{where} must be an object", kind=where)
+                continue
+            problems = []
+            number = entry.get("revision")
+            if not isinstance(number, int) or isinstance(number, bool) or number != i + 1:
+                problems.append(f"revision must be {i + 1}, the entry's place in the list, not {_show(number)}")
+            at = entry.get("at")
+            if not (isinstance(at, str) and TIMESTAMP_RE.match(at) and _parses(at, TIMESTAMP_FORMAT)):
+                problems.append(f"at must be a UTC timestamp written YYYY-MM-DDTHH:MM:SSZ, not {_show(at)}")
+            elif previous is not None and at < previous:
+                problems.append(f"at ({at}) is earlier than {'created' if i == 0 else 'the previous revision'} ({previous})")
+            else:
+                previous = at
+            tool = entry.get("tool")
+            if not isinstance(tool, dict) or not _nonempty_str(tool.get("name")):
+                problems.append("tool must be an object with a non-empty name")
+            elif tool["name"] != "manual" and not _nonempty_str(tool.get("version")):
+                problems.append(f"tool {tool['name']!r} has no version (only a manual revision may have none)")
+            if not _nonempty_str(entry.get("description")):
+                problems.append("description must be a non-empty string")
+            for key in ("writes", "reads"):
+                items = entry.get(key)
+                if not isinstance(items, list) or (key == "writes" and not items):
+                    problems.append(f"{key} must be a {'non-empty ' if key == 'writes' else ''}list")
+                    continue
+                problems += [f"{key}: {p}" for p in map(self._revision_item_problem, items) if p]
+            for problem in problems:
+                self.add(bad, f"{where}: {problem}", kind=f"{where}: {problem.split(' ')[0]}")
+            if not problems:
+                valid.append(entry)
+        if len(valid) == len(revisions):
+            self._check_stale(valid)
+
+    @staticmethod
+    def _overlap(a: str, b: str) -> bool:
+        return _covers(a, b) or _covers(b, a)
+
+    def _check_stale(self, revisions: list[dict[str, Any]]) -> None:
+        for i, rev in enumerate(revisions):
+            for j in range(i + 1, len(revisions)):
+                changed = [w for w in revisions[j]["writes"] if any(self._overlap(w, r) for r in rev["reads"])]
+                if not changed:
+                    continue
+                later = [x for k in range(j, len(revisions)) for x in revisions[k]["writes"]]
+                if all(any(_covers(x, w) for x in later) for w in rev["writes"]):
+                    continue
+                n, m = rev["revision"], revisions[j]["revision"]
+                self.add(
+                    "layer-stale",
+                    f"revision {n} ({rev['tool']['name']}) may be out of date: revision {m} writes {changed[0]!r}, "
+                    f"which revision {n} read, and nothing since writes again all that revision {n} wrote",
+                    kind=f"{n}-{m}",
+                )
+                break
 
     # -- stage 1: resources, schemas and fields
 
@@ -1207,6 +1290,15 @@ class _Validation:
             warnings=[i for i in issues if i.severity == "warning"],
             stats=stats,
         )
+
+
+def _covers(x: str, y: str) -> bool:
+    """Whether item x covers item y (section 4.5): equal, y a field of resource x, or y in folder x."""
+    if x == y:
+        return True
+    if x.startswith(f"{REPORTS_FOLDER}/") or y.startswith(f"{REPORTS_FOLDER}/"):
+        return x.endswith("/") and y.startswith(x)
+    return "." not in x and y.startswith(x + ".")
 
 
 def _metadata_errors(cls: Any, descriptor: dict[str, Any], exception: type) -> list[Any]:

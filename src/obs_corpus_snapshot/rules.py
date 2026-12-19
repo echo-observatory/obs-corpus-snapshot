@@ -106,6 +106,11 @@ SOURCE_DOCUMENTS = ResourceSpec(
         _conv("outlet", "string"),
         _conv("language", "string"),
         _conv("main_point", "string"),
+        _conv("translation_status", "string", enum=("translated", "passed-on", "failed")),
+        _conv("original_text", "string"),
+        _conv("original_title", "string"),
+        _conv("original_language", "string"),
+        _conv("inference_status", "string", enum=("ok", "partial", "failed")),
     ),
 )
 
@@ -133,6 +138,7 @@ INFERRED_STATEMENTS = ResourceSpec(
         _req("char_start", "integer", minimum=0),
         _req("char_end", "integer", minimum=1),
         _conv("raw_actor_aliases", "array"),
+        _conv("articulation", "string", enum=("explicit", "text", "general_knowledge", "unarticulable")),
     ),
     foreign_keys=(
         ForeignKeySpec("source_document_id", "source_documents"),
@@ -152,6 +158,8 @@ INFERRED_CLAIMS = ResourceSpec(
         _req("inference_version", "string"),
         _conv("start_date", "date"),
         _conv("end_date", "date"),
+        _conv("articulation", "string", enum=("explicit", "connected", "unarticulable")),
+        _conv("context", "string"),
     ),
     foreign_keys=(ForeignKeySpec("actor_id", "inferred_actors"),),
 )
@@ -241,6 +249,7 @@ CODES: dict[str, Code] = {
         Code("offsets-out-of-range", "error", "A statement breaks char_start < char_end <= source_text_length."),
         Code("aliases-invalid", "error", "raw_actor_aliases is not a non-empty array of non-empty strings."),
         Code("claim-status-invalid", "error", "A statement's claim_status disagrees with its claim_id."),
+        Code("articulation-without-anchor", "error", "An articulation field is declared, and no topic_anchor corpus attribute."),
         Code("report-invalid", "error", "snapshot.reports or one of its entries breaks section 4.4, or reports/index.html is missing."),
         Code("report-link-invalid", "error", "A link template breaks section 4.4, or a row's link leads to an absent file."),
         Code("revision-invalid", "error", "snapshot.revisions or one of its entries breaks section 4.5."),

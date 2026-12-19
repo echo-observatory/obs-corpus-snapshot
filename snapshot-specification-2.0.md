@@ -267,12 +267,14 @@ Anything unlabelled counts as `restricted`, and the validator warns about it (`s
 
 | Content | Label | Why |
 | --- | --- | --- |
-| `source_documents.text`, and a translation or source text kept in a flex field | restricted | The source's words, or a translation of them. |
+| `source_documents.text`, `original_text` and `original_title` | restricted | The source's words, or a translation of them. |
 | `title`, `outlet`, `url`, `published_at`, `origin_system`, `origin_id`, `language`, `type`, `updated_at`, ids | public | Bibliographic metadata: how a source is found and cited. |
 | `main_point` | restricted, unless its process keeps it away from the source's wording | A model's sentence about the text, not checked against its wording. |
 | Statements' `text` | public if statement inference keeps it away from the source's wording, otherwise restricted | Depends on the process. |
 | Claims' `text` and `text_short` | the label of the statements they come from, unless claim inference rewrites them away from the source | Depends on the process. |
 | Offsets, `source_text_length`, `raw_actor_aliases`, `inference_*`, actors | public | Positions, names and provenance. |
+| `translation_status`, `inference_status`, `original_language`, `articulation`, `topic_anchor` | public | Statuses and categories. |
+| Claims' `context` | public if claim inference writes it away from the statements' wording | Depends on the process. |
 | `reports/` | restricted | Reports quote full documents. |
 
 When the source text is public, everything can be.
@@ -308,6 +310,11 @@ One row per source document. Primary key: `id`.
 | `outlet` | string | conventional | yes | Name of the publishing outlet. |
 | `language` | string | conventional | yes | BCP 47 language tag of the document, e.g. `fr`, `de-CH`. Its statements and claims are in English regardless (section 2). |
 | `main_point` | string | conventional | yes | The document's main point, as identified by the producer's analysis. |
+| `translation_status` | string | conventional | yes | How translation went, when the document was given to it (constraint `"enum": ["translated", "passed-on", "failed"]`): `translated`, `text` and `title` are English translations of `original_text` and `original_title`; `passed-on`, the document was not in a language translation handles, and kept as it was; `failed`, translation failed, and the document SHOULD have `inference_status` `failed`. Null when the document was not given to translation. |
+| `original_text` | string | conventional | yes | The source text of a translated document, before translation; null otherwise. |
+| `original_title` | string | conventional | yes | The source title of a translated document; null otherwise. |
+| `original_language` | string | conventional | yes | BCP 47 language tag of a translated document's source; null otherwise. `language` is then the language of `text`. |
+| `inference_status` | string | conventional | yes | How statement inference went on the document (constraint `"enum": ["ok", "partial", "failed"]`): `ok`, in full, without error; `partial`, parts of it failed, and statements may be missing; `failed`, it failed as a whole, and the document has no statements. |
 
 ### 5.2 Inferred actors (`inferred_actors`)
 
@@ -337,6 +344,7 @@ One row per inferred statement. Primary key: `id`. Foreign keys: `source_documen
 | `char_start` | integer | required | no | Start of the source excerpt, 0-based, inclusive. Minimum 0. |
 | `char_end` | integer | required | no | End of the source excerpt, exclusive. Minimum 1. `char_start < char_end ≤ source_text_length`. |
 | `raw_actor_aliases` | array | conventional | yes | Non-empty JSON array of the names given to the speaker by statement inference, before reconciliation. For monitoring. |
+| `articulation` | string | conventional | yes | How the statement connects to the corpus's topic anchor, the corpus attribute `topic_anchor` (constraint `"enum": ["explicit", "text", "general_knowledge", "unarticulable"]`): `explicit`, the statement shows its link to the anchor; `text`, it doesn't, and its document makes the link; `general_knowledge`, it doesn't, and general knowledge makes the link; `unarticulable`, no link was found. |
 
 ### 5.4 Inferred claims (`inferred_claims`)
 
@@ -353,6 +361,8 @@ One row per inferred claim. Primary key: `id`. Foreign key: `actor_id` → `infe
 | `inference_version` | string | required | no | Version of that tool. |
 | `start_date` | date | conventional | yes | First day of the period over which the actor made the claim, e.g. the earliest publication date among the source documents of its statements. |
 | `end_date` | date | conventional | yes | Last day of that period. When both dates are given, `start_date ≤ end_date`. |
+| `articulation` | string | conventional | yes | How the claim connects to the corpus's topic anchor, derived from its statements' (constraint `"enum": ["explicit", "connected", "unarticulable"]`): `explicit`, one of its statements shows its link to the anchor; `connected`, none does, and `context` says how it connects; `unarticulable`, none connects. |
+| `context` | string | conventional | yes | For a `connected` claim, one or two English sentences on how it connects to the topic anchor, written away from its statements' wording; null otherwise. |
 
 A claim's statements are the rows of `inferred_statements` whose `claim_id` equals its `id`; the list is not stored on the claim. Every claim MUST have at least one statement.
 
@@ -385,6 +395,12 @@ Standard names, of fields, resources and `snapshot` properties alike, are those 
 ### 6.3 Corpus-level flex attributes
 
 Attributes of the snapshot as a whole go in `snapshot.corpus_attributes` (section 4.2), each with a `name`, a `value`, a `description` and a `sharing` label (section 4.6).
+
+One attribute is conventional: when present, it MUST have this name and meaning.
+
+| Name | Value | Meaning |
+| --- | --- | --- |
+| `topic_anchor` | non-empty string | An English description of the centre of the corpus's discussion, which the `articulation` fields of statements and claims refer to. Required when either is declared. |
 
 ### 6.4 Extra resources
 
@@ -423,6 +439,7 @@ Each problem is reported once, under one code: a problem that frictionless alrea
 | `offsets-out-of-range` | A statement breaks `char_start < char_end ≤ source_text_length`. | custom |
 | `aliases-invalid` | `raw_actor_aliases` is not a non-empty array of non-empty strings. | custom |
 | `claim-status-invalid` | A statement's `claim_status` disagrees with its `claim_id`: `claimed` with a null `claim_id`, or `set-aside` or `claim-rejected` with one. (A value outside the three is `cell-invalid`.) | custom |
+| `articulation-without-anchor` | `inferred_statements` or `inferred_claims` declares `articulation`, and `snapshot.corpus_attributes` has no `topic_anchor` with a non-empty string value (section 6.3). | custom |
 | `report-invalid` | `snapshot.reports` is not a list, or an entry breaks section 4.4: a missing or empty key, a `path` that is not of the required form or points to a file absent from the bundle, `links` that is not an object of strings; or `reports/index.html` is missing while reports are listed. | custom |
 | `report-link-invalid` | A link template breaks section 4.4: it names a resource that is not declared or a field its resource does not declare, has a brace outside a placeholder, a scheme, a query or a backslash, or does not lead under `reports/`; or, for a row, its link leads to a file absent from the bundle. Fragments are not checked. | custom |
 | `revision-invalid` | `snapshot.revisions` is not a list, or an entry breaks section 4.5: a missing or ill-typed key, revision numbers that are not 1…n, an `at` in the wrong format, earlier than `created` or than the previous entry's, a `tool` without a name, or without a version though not `manual`, an empty `writes`, or a `reads` or `writes` item that is not a resource name, a `resource.field` or a path under `reports/`. | custom |
@@ -547,7 +564,7 @@ Topics deliberately left out of 2.0:
 
 ## Appendix A. Example descriptor
 
-A complete `datapackage.json` for a bundle that carries every standard field, one flex field (`paywalled`), one corpus attribute, one report and one revision, with a sharing label on everything, with `published_at` declared at day precision. It validates with frictionless-py 5.19 to 5.21, and is the descriptor of the example bundle `examples/swiss-dailies/` in the specification's repository. Producers can start from it and delete the conventional fields they do not use.
+A complete `datapackage.json` for a bundle that carries every standard field, one flex field (`paywalled`), two corpus attributes (one of them the conventional `topic_anchor`), one report and one revision, with a sharing label on everything, with `published_at` declared at day precision. It validates with frictionless-py 5.19 to 5.21, and is the descriptor of the example bundle `examples/swiss-dailies/` in the specification's repository. Producers can start from it and delete the conventional fields they do not use.
 
 ```json
 {
@@ -561,7 +578,8 @@ A complete `datapackage.json` for a bundle that carries every standard field, on
     "statement_inference": {"description": "Statements extracted from each document by Karaage; see its release notes for the model per version."},
     "claim_inference": {"description": "Statements by the same reconciled actor grouped when semantically similar and published within 7 days of each other. Aliases reconciled by name clustering and manual review. start_date and end_date are the earliest and latest publication dates of the documents of a claim's statements."},
     "corpus_attributes": [
-      {"name": "country", "value": "CH", "description": "Country of the outlets (ISO 3166-1 alpha-2).", "sharing": "public"}
+      {"name": "country", "value": "CH", "description": "Country of the outlets (ISO 3166-1 alpha-2).", "sharing": "public"},
+      {"name": "topic_anchor", "value": "The discussion is about public transport fares: what riders pay, who decides it, and how the service is funded.", "description": "The centre of the corpus's discussion, which articulation refers to.", "sharing": "public"}
     ],
     "reports": [
       {"path": "reports/statements/index.html", "step": "Infer statements", "mediatype": "text/html",
@@ -600,6 +618,11 @@ A complete `datapackage.json` for a bundle that carries every standard field, on
           {"name": "outlet", "type": "string", "description": "Name of the publishing outlet.", "sharing": "public"},
           {"name": "language", "type": "string", "description": "BCP 47 language tag of the document.", "sharing": "public"},
           {"name": "main_point", "type": "string", "description": "The document's main point, as identified by the producer's analysis.", "sharing": "restricted"},
+          {"name": "translation_status", "type": "string", "constraints": {"enum": ["translated", "passed-on", "failed"]}, "description": "How translation went; null when the document was not given to translation.", "sharing": "public"},
+          {"name": "original_text", "type": "string", "description": "Source text of a translated document; null otherwise.", "sharing": "restricted"},
+          {"name": "original_title", "type": "string", "description": "Source title of a translated document; null otherwise.", "sharing": "restricted"},
+          {"name": "original_language", "type": "string", "description": "Language of a translated document's source (BCP 47); null otherwise.", "sharing": "public"},
+          {"name": "inference_status", "type": "string", "constraints": {"enum": ["ok", "partial", "failed"]}, "description": "How statement inference went on the document.", "sharing": "public"},
           {"name": "paywalled", "type": "boolean", "description": "Flex: true when the article was behind a paywall at collection time.", "sharing": "public"}
         ],
         "primaryKey": ["id"]
@@ -641,7 +664,8 @@ A complete `datapackage.json` for a bundle that carries every standard field, on
           {"name": "source_text_length", "type": "integer", "constraints": {"required": true, "minimum": 1}, "description": "Length of the document text at inference time, in code points.", "sharing": "public"},
           {"name": "char_start", "type": "integer", "constraints": {"required": true, "minimum": 0}, "description": "Start of the source excerpt, 0-based, inclusive, in code points.", "sharing": "public"},
           {"name": "char_end", "type": "integer", "constraints": {"required": true, "minimum": 1}, "description": "End of the source excerpt, exclusive, in code points.", "sharing": "public"},
-          {"name": "raw_actor_aliases", "type": "array", "description": "Names given to the speaker by statement inference, before reconciliation (JSON array).", "sharing": "public"}
+          {"name": "raw_actor_aliases", "type": "array", "description": "Names given to the speaker by statement inference, before reconciliation (JSON array).", "sharing": "public"},
+          {"name": "articulation", "type": "string", "constraints": {"enum": ["explicit", "text", "general_knowledge", "unarticulable"]}, "description": "How the statement connects to the topic anchor.", "sharing": "public"}
         ],
         "primaryKey": ["id"],
         "foreignKeys": [{"fields": ["source_document_id"], "reference": {"resource": "source_documents", "fields": ["id"]}}, {"fields": ["claim_id"], "reference": {"resource": "inferred_claims", "fields": ["id"]}}]
@@ -664,7 +688,9 @@ A complete `datapackage.json` for a bundle that carries every standard field, on
           {"name": "inference_tool", "type": "string", "constraints": {"required": true}, "description": "Name of the claim inference tool.", "sharing": "public"},
           {"name": "inference_version", "type": "string", "constraints": {"required": true}, "description": "Version of the claim inference tool.", "sharing": "public"},
           {"name": "start_date", "type": "date", "description": "First day of the period over which the actor made the claim.", "sharing": "public"},
-          {"name": "end_date", "type": "date", "description": "Last day of the period over which the actor made the claim.", "sharing": "public"}
+          {"name": "end_date", "type": "date", "description": "Last day of the period over which the actor made the claim.", "sharing": "public"},
+          {"name": "articulation", "type": "string", "constraints": {"enum": ["explicit", "connected", "unarticulable"]}, "description": "How the claim connects to the topic anchor, from its statements' articulation.", "sharing": "public"},
+          {"name": "context", "type": "string", "description": "For a connected claim, how it connects to the topic anchor; null otherwise.", "sharing": "public"}
         ],
         "primaryKey": ["id"],
         "foreignKeys": [{"fields": ["actor_id"], "reference": {"resource": "inferred_actors", "fields": ["id"]}}]
@@ -679,4 +705,4 @@ A complete `datapackage.json` for a bundle that carries every standard field, on
 | Version | Date | Changes |
 | --- | --- | --- |
 | 1.0.0 | 29 October 2026 | First release. |
-| 2.0.0 | not released | Reports: `reports/` replaces `monitoring/`, with `reports/index.html` as the page to open first; `snapshot.reports` lists the reports, with link templates from the rows of each resource to the pages that show them (section 4.4). `source_documents.monitoring_report_path` and the error `monitoring-report-invalid` are removed; the errors `report-invalid` and `report-link-invalid` are added. The short version moves from statements to claims: `inferred_statements.text_short` is removed, and `inferred_claims.text_short` added (conventional). Revisions: `snapshot.revisions` records the changes made to a bundle after its creation, with the error `revision-invalid`, the warning `layer-stale`, and the file name `<slug>_<created>_r<N>.zip` (section 4.5). Sharing: every field, corpus attribute and file is labelled `public` or `restricted` (field property and attribute key `sharing`, `snapshot.files`), anything unlabelled counting as `restricted`, with the error `sharing-invalid`, the warning `sharing-undeclared` and the helper `sharing()` (section 4.6). Claim status: `inferred_statements.claim_status` (required) says whether a statement is in a claim, was set aside, or belongs to a rejected claim, with the error `claim-status-invalid` and the warning `statement-claim-rejected`; `statement-set-aside` counts only statements set aside (section 2, rule 3). |
+| 2.0.0 | not released | Reports: `reports/` replaces `monitoring/`, with `reports/index.html` as the page to open first; `snapshot.reports` lists the reports, with link templates from the rows of each resource to the pages that show them (section 4.4). `source_documents.monitoring_report_path` and the error `monitoring-report-invalid` are removed; the errors `report-invalid` and `report-link-invalid` are added. The short version moves from statements to claims: `inferred_statements.text_short` is removed, and `inferred_claims.text_short` added (conventional). Revisions: `snapshot.revisions` records the changes made to a bundle after its creation, with the error `revision-invalid`, the warning `layer-stale`, and the file name `<slug>_<created>_r<N>.zip` (section 4.5). Sharing: every field, corpus attribute and file is labelled `public` or `restricted` (field property and attribute key `sharing`, `snapshot.files`), anything unlabelled counting as `restricted`, with the error `sharing-invalid`, the warning `sharing-undeclared` and the helper `sharing()` (section 4.6). Claim status: `inferred_statements.claim_status` (required) says whether a statement is in a claim, was set aside, or belongs to a rejected claim, with the error `claim-status-invalid` and the warning `statement-claim-rejected`; `statement-set-aside` counts only statements set aside (section 2, rule 3). Defined fields: the conventional fields `translation_status`, `original_text`, `original_title`, `original_language` and `inference_status` of documents, `articulation` of statements and claims, `context` of claims, and the conventional corpus attribute `topic_anchor`, with the error `articulation-without-anchor` (sections 5 and 6.3). |

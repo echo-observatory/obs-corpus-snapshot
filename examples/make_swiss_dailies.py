@@ -44,6 +44,8 @@ DOCUMENTS = [
         "outlet": "Le Quotidien Lémanique",
         "language": "fr",
         "main_point": "A city councillor calls for lower public transport fares from January.",
+        "translation_status": None, "original_text": None, "original_title": None, "original_language": None,
+        "inference_status": "ok",
         "paywalled": False,
     },
     {
@@ -63,6 +65,8 @@ DOCUMENTS = [
         "outlet": "Zürcher Abendpost",
         "language": "de",
         "main_point": "Transport operators reject a fare cut without extra funding.",
+        "translation_status": None, "original_text": None, "original_title": None, "original_language": None,
+        "inference_status": "ok",
         "paywalled": True,
     },
 ]
@@ -87,6 +91,10 @@ STATEMENTS = [
     ("st-5", "doc-002", "claim-4", "A fare reduction cannot be financed without additional funds.",
      "eine Senkung sei ohne zusätzliche Mittel nicht finanzierbar", ["Die regionalen Verkehrsbetriebe"]),
 ]
+
+# How each statement connects to the topic anchor (corpus attribute topic_anchor), and each connected claim's context.
+ARTICULATION = {"st-1": "explicit", "st-2": "text", "st-3": "explicit", "st-4": "explicit", "st-5": "explicit"}
+CONTEXTS = {"claim-2": "A fare increase is what lower fares would avoid, so who it penalises bears on what riders pay."}
 
 CLAIMS = [
     ("claim-1", "actor-1", "Public transport fares should be lowered from January.", "Lower fares from January"),
@@ -145,7 +153,7 @@ def main() -> None:
             "id": sid, "source_document_id": doc, "claim_id": claim, "claim_status": "claimed" if claim else "set-aside", "text": text,
             "inferred_at": INFERRED_AT, "inference_tool": "karaage", "inference_version": "1.2.0",
             "source_text_length": len(texts[doc]), "char_start": start, "char_end": start + len(excerpt),
-            "raw_actor_aliases": aliases,
+            "raw_actor_aliases": aliases, "articulation": ARTICULATION[sid],
         }
         statement_rows.append([row[k] for k in header("inferred_statements")])
         claim_days.setdefault(claim, []).append(published[doc])
@@ -157,6 +165,7 @@ def main() -> None:
             "id": cid, "actor_id": actor, "text": text, "text_short": short, "inferred_at": CLAIMED_AT,
             "inference_tool": "example-claimer", "inference_version": "0.3.1",
             "start_date": min(claim_days[cid]), "end_date": max(claim_days[cid]),
+            "articulation": "connected" if cid in CONTEXTS else "explicit", "context": CONTEXTS.get(cid),
         }
         claim_rows.append([row[k] for k in header("inferred_claims")])
     write_table("inferred_claims", header("inferred_claims"), claim_rows)

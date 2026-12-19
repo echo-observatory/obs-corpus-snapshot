@@ -21,7 +21,7 @@ def test_helper_on_the_example(bundle):
     assert labels["fields"]["source_documents.title"] == "public"
     assert labels["fields"]["inferred_statements.text"] == "restricted"
     assert labels["fields"]["inferred_claims.text"] == "public"
-    assert labels["corpus_attributes"] == {"country": "public"}
+    assert labels["corpus_attributes"] == {"country": "public", "topic_anchor": "public"}
     assert labels["files"] == {
         "datapackage.json": "public",  # the descriptor is public; data tables take no file label
         "reports/index.html": "restricted",

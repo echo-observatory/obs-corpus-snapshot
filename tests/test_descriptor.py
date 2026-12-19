@@ -97,6 +97,12 @@ def test_producer(bundle, producer):
     assert codes(bundle.validate()) == {"descriptor-property-invalid"}
 
 
+def _without_articulation(bundle):
+    """The example's articulation needs its topic_anchor attribute; tests that replace the attributes drop it."""
+    bundle.drop_column("inferred_statements", "articulation")
+    bundle.drop_column("inferred_claims", "articulation")
+
+
 @pytest.mark.parametrize(
     "attributes",
     [
@@ -109,11 +115,13 @@ def test_producer(bundle, producer):
     ],
 )
 def test_corpus_attributes(bundle, attributes):
+    _without_articulation(bundle)
     bundle.edit(lambda d: d["snapshot"].__setitem__("corpus_attributes", attributes))
     assert codes(bundle.validate()) == {"descriptor-property-invalid"}
 
 
 def test_corpus_attribute_value_may_be_null(bundle):
+    _without_articulation(bundle)
     attrs = [{"name": "country", "value": None, "description": "Unknown.", "sharing": "public"}]
     bundle.edit(lambda d: d["snapshot"].__setitem__("corpus_attributes", attrs))
     assert codes(bundle.validate()) == set()
@@ -446,3 +454,51 @@ def test_text_short_on_statements_is_a_flex_field(bundle):
 def test_text_short_on_claims_is_standard(bundle):
     bundle.edit_field("inferred_claims", "text_short", lambda f: f.__setitem__("type", "integer"))
     assert "field-definition-mismatch" in codes(bundle.validate())
+
+
+# --- defined fields and the topic anchor (sections 5 and 6.3)
+
+
+def _drop_anchor(d):
+    d["snapshot"]["corpus_attributes"] = [a for a in d["snapshot"]["corpus_attributes"] if a["name"] != "topic_anchor"]
+
+
+def test_articulation_without_anchor(bundle):
+    bundle.edit(_drop_anchor)
+    report = bundle.validate()
+    assert codes(report) == {"articulation-without-anchor"}
+    assert "inferred_statements and inferred_claims" in issue(report, "articulation-without-anchor").message
+
+
+@pytest.mark.parametrize("value", ["", None, ["farming"]])
+def test_anchor_must_be_a_non_empty_string(bundle, value):
+    bundle.edit(lambda d: next(a for a in d["snapshot"]["corpus_attributes"] if a["name"] == "topic_anchor").__setitem__("value", value))
+    assert codes(bundle.validate()) == {"articulation-without-anchor"}
+
+
+def test_no_articulation_needs_no_anchor(bundle):
+    bundle.edit(_drop_anchor)
+    bundle.drop_column("inferred_statements", "articulation")
+    bundle.drop_column("inferred_claims", "articulation")
+    assert codes(bundle.validate()) == set()
+
+
+@pytest.mark.parametrize(
+    "resource, row_id, field, value",
+    [
+        ("source_documents", "doc-001", "translation_status", "machine"),
+        ("source_documents", "doc-001", "inference_status", "done"),
+        ("inferred_statements", "st-1", "articulation", "connected"),  # a claim's value, not a statement's
+        ("inferred_claims", "claim-1", "articulation", "text"),  # a statement's value, not a claim's
+    ],
+)
+def test_defined_fields_keep_their_values(bundle, resource, row_id, field, value):
+    bundle.set_cell(resource, row_id, field, value)
+    assert codes(bundle.validate()) == {"cell-invalid"}
+
+
+def test_a_translated_document(bundle):
+    bundle.set_cell("source_documents", "doc-002", "translation_status", "translated")
+    bundle.set_cell("source_documents", "doc-002", "original_language", "de")
+    bundle.set_cell("source_documents", "doc-002", "original_title", "Streit um die Tarife")
+    assert codes(bundle.validate()) == set()

@@ -127,7 +127,6 @@ INFERRED_STATEMENTS = ResourceSpec(
         _req("source_text_length", "integer", minimum=1),
         _req("char_start", "integer", minimum=0),
         _req("char_end", "integer", minimum=1),
-        _conv("text_short", "string"),
         _conv("raw_actor_aliases", "array"),
     ),
     foreign_keys=(
@@ -142,6 +141,7 @@ INFERRED_CLAIMS = ResourceSpec(
         _req("id", "string"),
         _req("actor_id", "string"),
         _req("text", "string"),
+        _conv("text_short", "string"),
         _req("inferred_at", "datetime"),
         _req("inference_tool", "string"),
         _req("inference_version", "string"),

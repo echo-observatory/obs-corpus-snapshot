@@ -80,7 +80,6 @@
           {"name": "source_text_length", "type": "integer", "constraints": {"required": true, "minimum": 1}, "description": "Length of the document text at inference time, in code points."},
           {"name": "char_start", "type": "integer", "constraints": {"required": true, "minimum": 0}, "description": "Start of the source excerpt, 0-based, inclusive, in code points."},
           {"name": "char_end", "type": "integer", "constraints": {"required": true, "minimum": 1}, "description": "End of the source excerpt, exclusive, in code points."},
-          {"name": "text_short", "type": "string", "description": "A shorter version of the statement, in English."},
           {"name": "raw_actor_aliases", "type": "array", "description": "Names given to the speaker by statement inference, before reconciliation (JSON array)."}
         ],
         "primaryKey": ["id"],
@@ -99,6 +98,7 @@
           {"name": "id", "type": "string", "constraints": {"required": true}, "description": "Claim id, unique in the snapshot."},
           {"name": "actor_id", "type": "string", "constraints": {"required": true}, "description": "The actor making the claim."},
           {"name": "text", "type": "string", "constraints": {"required": true}, "description": "The claim, restated as one English text."},
+          {"name": "text_short", "type": "string", "description": "A shorter version of the claim, in English."},
           {"name": "inferred_at", "type": "datetime", "format": "%Y-%m-%dT%H:%M:%SZ", "constraints": {"required": true}, "description": "When the claim was inferred (UTC)."},
           {"name": "inference_tool", "type": "string", "constraints": {"required": true}, "description": "Name of the claim inference tool."},
           {"name": "inference_version", "type": "string", "constraints": {"required": true}, "description": "Version of the claim inference tool."},

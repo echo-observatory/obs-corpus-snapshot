@@ -76,23 +76,23 @@ ACTORS = [
 # Each statement names the exact excerpt it was inferred from; offsets are computed from it.
 STATEMENTS = [
     ("st-1", "doc-001", "claim-1", "Public transport fares must fall from January.",
-     "les tarifs des transports publics doivent baisser dès janvier", "Fares must fall", ["Claire Dubois"]),
+     "les tarifs des transports publics doivent baisser dès janvier", ["Claire Dubois"]),
     ("st-2", "doc-001", "claim-2", "The planned fare increase would mainly penalise families.",
-     "la hausse prévue pénaliserait surtout les familles", None, ["elle"]),
+     "la hausse prévue pénaliserait surtout les familles", ["elle"]),
     ("st-3", "doc-001", "claim-3", "The Alpine Rail Users' Association supports lowering fares.",
-     "L'Association des usagers du rail alpin soutient une baisse des tarifs", None,
+     "L'Association des usagers du rail alpin soutient une baisse des tarifs",
      ["L'Association des usagers du rail alpin"]),
     ("st-4", "doc-002", "claim-1", "Public transport fares must be lowered from January.",
-     "die Tarife des öffentlichen Verkehrs müssten ab Januar sinken", "Fares must fall", ["Claire Dubois"]),
+     "die Tarife des öffentlichen Verkehrs müssten ab Januar sinken", ["Claire Dubois"]),
     ("st-5", "doc-002", "claim-4", "A fare reduction cannot be financed without additional funds.",
-     "eine Senkung sei ohne zusätzliche Mittel nicht finanzierbar", None, ["Die regionalen Verkehrsbetriebe"]),
+     "eine Senkung sei ohne zusätzliche Mittel nicht finanzierbar", ["Die regionalen Verkehrsbetriebe"]),
 ]
 
 CLAIMS = [
-    ("claim-1", "actor-1", "Public transport fares should be lowered from January."),
-    ("claim-2", "actor-1", "The planned fare increase would mainly penalise families."),
-    ("claim-3", "actor-2", "Public transport fares should be lowered."),
-    ("claim-4", "actor-3", "Lowering fares is not affordable without additional funding."),
+    ("claim-1", "actor-1", "Public transport fares should be lowered from January.", "Lower fares from January"),
+    ("claim-2", "actor-1", "The planned fare increase would mainly penalise families.", "The increase hits families"),
+    ("claim-3", "actor-2", "Public transport fares should be lowered.", None),
+    ("claim-4", "actor-3", "Lowering fares is not affordable without additional funding.", "No cut without funding"),
 ]
 
 
@@ -139,22 +139,22 @@ def main() -> None:
     statement_rows = []
     claim_days: dict[str, list[date]] = {}
     published = {d["id"]: d["published_at"] for d in DOCUMENTS}
-    for sid, doc, claim, text, excerpt, short, aliases in STATEMENTS:
+    for sid, doc, claim, text, excerpt, aliases in STATEMENTS:
         start = texts[doc].index(excerpt)  # Python str indices are code points
         row = {
             "id": sid, "source_document_id": doc, "claim_id": claim, "text": text,
             "inferred_at": INFERRED_AT, "inference_tool": "karaage", "inference_version": "1.2.0",
             "source_text_length": len(texts[doc]), "char_start": start, "char_end": start + len(excerpt),
-            "text_short": short, "raw_actor_aliases": aliases,
+            "raw_actor_aliases": aliases,
         }
         statement_rows.append([row[k] for k in header("inferred_statements")])
         claim_days.setdefault(claim, []).append(published[doc])
     write_table("inferred_statements", header("inferred_statements"), statement_rows)
 
     claim_rows = []
-    for cid, actor, text in CLAIMS:
+    for cid, actor, text, short in CLAIMS:
         row = {
-            "id": cid, "actor_id": actor, "text": text, "inferred_at": CLAIMED_AT,
+            "id": cid, "actor_id": actor, "text": text, "text_short": short, "inferred_at": CLAIMED_AT,
             "inference_tool": "example-claimer", "inference_version": "0.3.1",
             "start_date": min(claim_days[cid]), "end_date": max(claim_days[cid]),
         }

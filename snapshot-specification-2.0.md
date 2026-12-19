@@ -51,7 +51,7 @@ Attribution rules:
 4. A claim may group statements from several source documents.
 5. How claim inference groups statements (time window, similarity, reconciliation) is up to the producer and is described in prose in the descriptor (section 4).
 
-Language: statements and claims MUST be written in English (`text` and `text_short`), whatever the language of their source documents. The language of a source document is recorded in `source_documents.language` (section 5.1).
+Language: statements and claims MUST be written in English (their `text`, and a claim's `text_short`), whatever the language of their source documents. The language of a source document is recorded in `source_documents.language` (section 5.1).
 
 ## 3. Bundle format
 
@@ -240,7 +240,6 @@ One row per inferred statement. Primary key: `id`. Foreign keys: `source_documen
 | `source_text_length` | integer | required | no | Length of the document text at inference time, in code points. Minimum 1. |
 | `char_start` | integer | required | no | Start of the source excerpt, 0-based, inclusive. Minimum 0. |
 | `char_end` | integer | required | no | End of the source excerpt, exclusive. Minimum 1. `char_start < char_end ≤ source_text_length`. |
-| `text_short` | string | conventional | yes | A shorter version of the statement, in English. |
 | `raw_actor_aliases` | array | conventional | yes | Non-empty JSON array of the names given to the speaker by statement inference, before reconciliation. For monitoring. |
 
 ### 5.4 Inferred claims (`inferred_claims`)
@@ -252,6 +251,7 @@ One row per inferred claim. Primary key: `id`. Foreign key: `actor_id` → `infe
 | `id` | string | required | no | Claim id, unique in the snapshot. |
 | `actor_id` | string | required | no | The actor making the claim. |
 | `text` | string | required | no | The claim, restated as one English text. |
+| `text_short` | string | conventional | yes | A shorter version of the claim, in English. |
 | `inferred_at` | datetime | required | no | When the claim was inferred. |
 | `inference_tool` | string | required | no | Name of the claim inference tool. |
 | `inference_version` | string | required | no | Version of that tool. |
@@ -529,7 +529,6 @@ A complete `datapackage.json` for a bundle that carries every standard field, on
           {"name": "source_text_length", "type": "integer", "constraints": {"required": true, "minimum": 1}, "description": "Length of the document text at inference time, in code points."},
           {"name": "char_start", "type": "integer", "constraints": {"required": true, "minimum": 0}, "description": "Start of the source excerpt, 0-based, inclusive, in code points."},
           {"name": "char_end", "type": "integer", "constraints": {"required": true, "minimum": 1}, "description": "End of the source excerpt, exclusive, in code points."},
-          {"name": "text_short", "type": "string", "description": "A shorter version of the statement, in English."},
           {"name": "raw_actor_aliases", "type": "array", "description": "Names given to the speaker by statement inference, before reconciliation (JSON array)."}
         ],
         "primaryKey": ["id"],
@@ -548,6 +547,7 @@ A complete `datapackage.json` for a bundle that carries every standard field, on
           {"name": "id", "type": "string", "constraints": {"required": true}, "description": "Claim id, unique in the snapshot."},
           {"name": "actor_id", "type": "string", "constraints": {"required": true}, "description": "The actor making the claim."},
           {"name": "text", "type": "string", "constraints": {"required": true}, "description": "The claim, restated as one English text."},
+          {"name": "text_short", "type": "string", "description": "A shorter version of the claim, in English."},
           {"name": "inferred_at", "type": "datetime", "format": "%Y-%m-%dT%H:%M:%SZ", "constraints": {"required": true}, "description": "When the claim was inferred (UTC)."},
           {"name": "inference_tool", "type": "string", "constraints": {"required": true}, "description": "Name of the claim inference tool."},
           {"name": "inference_version", "type": "string", "constraints": {"required": true}, "description": "Version of the claim inference tool."},
@@ -567,4 +567,4 @@ A complete `datapackage.json` for a bundle that carries every standard field, on
 | Version | Date | Changes |
 | --- | --- | --- |
 | 1.0.0 | 29 October 2026 | First release. |
-| 2.0.0 | not released | Reports: `reports/` replaces `monitoring/`, with `reports/index.html` as the page to open first; `snapshot.reports` lists the reports, with link templates from the rows of each resource to the pages that show them (section 4.4). `source_documents.monitoring_report_path` and the error `monitoring-report-invalid` are removed; the errors `report-invalid` and `report-link-invalid` are added. |
+| 2.0.0 | not released | Reports: `reports/` replaces `monitoring/`, with `reports/index.html` as the page to open first; `snapshot.reports` lists the reports, with link templates from the rows of each resource to the pages that show them (section 4.4). `source_documents.monitoring_report_path` and the error `monitoring-report-invalid` are removed; the errors `report-invalid` and `report-link-invalid` are added. The short version moves from statements to claims: `inferred_statements.text_short` is removed, and `inferred_claims.text_short` added (conventional). |

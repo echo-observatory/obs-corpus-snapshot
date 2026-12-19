@@ -255,7 +255,7 @@ def test_conventional_fields_may_be_dropped(bundle):
     for name in ("title", "url", "outlet", "language", "main_point"):
         bundle.drop_column("source_documents", name)
     bundle.drop_column("inferred_actors", "kind")
-    bundle.drop_column("inferred_statements", "text_short")
+    bundle.drop_column("inferred_claims", "text_short")
     bundle.drop_column("inferred_statements", "raw_actor_aliases")
     bundle.drop_column("inferred_claims", "start_date")
     bundle.drop_column("inferred_claims", "end_date")
@@ -432,3 +432,14 @@ def test_foreign_key_to_undeclared_resource(bundle):
 def test_duplicate_resource_name(bundle):
     bundle.edit(lambda d: d["resources"].append(dict(bundle.resource(d, "inferred_actors"))))
     assert "resource-definition-invalid" in codes(bundle.validate())
+
+
+def test_text_short_on_statements_is_a_flex_field(bundle):
+    # 2.0.0 moved the short version to claims: on statements, the name is no longer standard.
+    bundle.add_column("inferred_statements", {"name": "text_short", "type": "string", "description": "A shorter version."}, "Short.")
+    assert codes(bundle.validate()) == set()
+
+
+def test_text_short_on_claims_is_standard(bundle):
+    bundle.edit_field("inferred_claims", "text_short", lambda f: f.__setitem__("type", "integer"))
+    assert "field-definition-mismatch" in codes(bundle.validate())

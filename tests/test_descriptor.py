@@ -100,10 +100,11 @@ def test_producer(bundle, producer):
 @pytest.mark.parametrize(
     "attributes",
     [
-        [{"name": "Country", "value": "CH", "description": "Country."}],
-        [{"name": "country", "value": "CH"}],
-        [{"name": "country", "value": "CH", "description": ""}],
-        [{"name": "country", "value": "CH", "description": "a"}, {"name": "country", "value": "FR", "description": "b"}],
+        [{"name": "Country", "value": "CH", "description": "Country.", "sharing": "public"}],
+        [{"name": "country", "value": "CH", "sharing": "public"}],
+        [{"name": "country", "value": "CH", "description": "", "sharing": "public"}],
+        [{"name": "country", "value": "CH", "description": "a", "sharing": "public"},
+         {"name": "country", "value": "FR", "description": "b", "sharing": "public"}],
         {"country": "CH"},
     ],
 )
@@ -113,7 +114,7 @@ def test_corpus_attributes(bundle, attributes):
 
 
 def test_corpus_attribute_value_may_be_null(bundle):
-    attrs = [{"name": "country", "value": None, "description": "Unknown."}]
+    attrs = [{"name": "country", "value": None, "description": "Unknown.", "sharing": "public"}]
     bundle.edit(lambda d: d["snapshot"].__setitem__("corpus_attributes", attrs))
     assert codes(bundle.validate()) == set()
 
@@ -149,7 +150,8 @@ def test_inference_description_must_be_a_string(bundle):
 def test_resource_not_declared(bundle):
     bundle.edit(lambda d: d.__setitem__("resources", [r for r in d["resources"] if r["name"] != "inferred_actors"]))
     report = bundle.validate()
-    assert codes(report) == {"resource-missing"}
+    # Its file, no longer a data table, is a file with no sharing label.
+    assert codes(report) == {"resource-missing", "sharing-undeclared"}
     assert issue(report, "resource-missing").resource == "inferred_actors"
 
 
@@ -363,6 +365,7 @@ def _add_outlets(bundle, path="data/outlets.csv"):
         d["resources"].append(
             {
                 "name": "outlets",
+                "sharing": "public",
                 "type": "table",
                 "path": path,
                 "format": "csv",
@@ -379,7 +382,7 @@ def _add_outlets(bundle, path="data/outlets.csv"):
             }
         )
         docs = bundle.resource(d, "source_documents")["schema"]
-        docs["fields"].append({"name": "outlet_id", "type": "string", "description": "Flex: outlet of the document."})
+        docs["fields"].append({"name": "outlet_id", "type": "string", "description": "Flex: outlet of the document.", "sharing": "public"})
         docs.setdefault("foreignKeys", []).append({"fields": ["outlet_id"], "reference": {"resource": "outlets", "fields": ["id"]}})
 
     bundle.edit(fn)
@@ -420,7 +423,7 @@ def test_extra_resource_at_another_path(bundle):
 def test_foreign_key_to_undeclared_resource(bundle):
     def fn(d):
         docs = bundle.resource(d, "source_documents")["schema"]
-        docs["fields"].append({"name": "outlet_id", "type": "string", "description": "Flex: outlet."})
+        docs["fields"].append({"name": "outlet_id", "type": "string", "description": "Flex: outlet.", "sharing": "public"})
         docs["foreignKeys"] = [{"fields": ["outlet_id"], "reference": {"resource": "outlets", "fields": ["id"]}}]
 
     bundle.edit(fn)

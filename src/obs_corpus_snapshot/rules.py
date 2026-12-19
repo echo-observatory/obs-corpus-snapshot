@@ -102,7 +102,6 @@ SOURCE_DOCUMENTS = ResourceSpec(
         _conv("outlet", "string"),
         _conv("language", "string"),
         _conv("main_point", "string"),
-        _conv("monitoring_report_path", "string"),
     ),
 )
 
@@ -169,24 +168,28 @@ class Rules:
         return f"{self.major}.{self.minor}"
 
 
-RULES_1_0 = Rules(
-    major=1,
+RULES_2_0 = Rules(
+    major=2,
     minor=0,
     resources={
         r.name: r
         for r in (SOURCE_DOCUMENTS, INFERRED_ACTORS, INFERRED_STATEMENTS, INFERRED_CLAIMS)
     },
     snapshot_properties=frozenset(
-        {"spec_version", "producer", "statement_inference", "claim_inference", "corpus_attributes"}
+        {"spec_version", "producer", "statement_inference", "claim_inference", "corpus_attributes", "reports"}
     ),
     paired_fields=(("inferred_claims", "start_date", "end_date"),),
 )
 
-#: Known rule sets, by (major, minor).
-RULES = {(1, 0): RULES_1_0}
+#: Known rule sets, by (major, minor). Major version 1 is checked by release 1.0.0 of the validator.
+RULES = {(2, 0): RULES_2_0}
 
 #: The latest version of the specification this validator implements.
-LATEST_SPEC_VERSION = "1.0.0"
+LATEST_SPEC_VERSION = "2.0.0"
+
+#: The folder of reports, and the page to open first (section 4.4).
+REPORTS_FOLDER = "reports"
+REPORTS_INDEX = "reports/index.html"
 
 
 def rules_for(major: int, minor: int) -> Rules | None:
@@ -232,7 +235,8 @@ CODES: dict[str, Code] = {
         Code("claim-dates-invalid", "error", "A claim's start_date is later than its end_date."),
         Code("offsets-out-of-range", "error", "A statement breaks char_start < char_end <= source_text_length."),
         Code("aliases-invalid", "error", "raw_actor_aliases is not a non-empty array of non-empty strings."),
-        Code("monitoring-report-invalid", "error", "monitoring_report_path is malformed or points to an absent file."),
+        Code("report-invalid", "error", "snapshot.reports or one of its entries breaks section 4.4, or reports/index.html is missing."),
+        Code("report-link-invalid", "error", "A link template breaks section 4.4, or a row's link leads to an absent file."),
         Code("table-invalid", "error", "frictionless reports another error on a resource."),
         Code("statement-set-aside", "warning", "Some statements have a null claim_id."),
         Code("actor-without-claims", "warning", "No claim references an actor."),

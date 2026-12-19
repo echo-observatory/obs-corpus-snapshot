@@ -29,10 +29,10 @@ def test_zip_entries_outside_the_archive_are_ignored(bundle, tmp_path):
     assert not (tmp_path / "escaped.txt").exists()
 
 
-def test_monitoring_report_inside_zip(bundle, tmp_path):
+def test_reports_inside_zip(bundle, tmp_path):
     assert validate(bundle.zip(tmp_path / "b.zip")).valid
-    (bundle.root / "monitoring" / "doc-001.html").unlink()
-    assert codes(validate(bundle.zip(tmp_path / "c.zip"))) == {"monitoring-report-invalid"}
+    (bundle.root / "reports" / "statements" / "doc-002.html").unlink()
+    assert codes(validate(bundle.zip(tmp_path / "c.zip"))) == {"report-link-invalid"}
 
 
 def test_unknown_files_are_ignored(bundle):

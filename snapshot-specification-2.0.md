@@ -1,6 +1,6 @@
-# Observatory Corpus Snapshot Specification 1.0
+# Observatory Corpus Snapshot Specification 2.0
 
-Version 1.0.0 · 29 October 2026 · Status: final
+Version 2.0.0 · not released · Status: draft. Bundles conform to 1.0.0 until 2.0.0 is released; the changes are listed in Appendix B.
 
 ## 1. Purpose and scope
 
@@ -14,7 +14,7 @@ In scope:
 - the validation rules shared by producers and consumers;
 - versioning of this specification.
 
-Out of scope for 1.0 (see section 10): comparing snapshots (id stability), monitoring of actor reconciliation, and the inference methods themselves. The specification is deliberately neutral about which tools perform inference; tool names appear only as data.
+Out of scope for 2.0 (see section 10): comparing snapshots (id stability), monitoring of actor reconciliation, and the inference methods themselves. The specification is deliberately neutral about which tools perform inference; tool names appear only as data.
 
 The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in BCP 14 ([RFC 2119](https://www.rfc-editor.org/rfc/rfc2119), [RFC 8174](https://www.rfc-editor.org/rfc/rfc8174)) when, and only when, they appear in all capitals. A **producer** is software that writes snapshots, a **consumer** is software that reads them, and the **reference validator** is the implementation of section 7 that both run (section 7.3).
 
@@ -65,10 +65,12 @@ data/source_documents.csv
 data/inferred_actors.csv
 data/inferred_statements.csv
 data/inferred_claims.csv
-monitoring/            optional, see source_documents.monitoring_report_path
+reports/               optional: what a person reads (section 4.4)
+  index.html
 ```
 
 - The descriptor and the four CSV paths above are fixed (MUST), so a consumer can read the tables without parsing the descriptor. Each standard table's file is named after its resource (section 5).
+- Reports, logs and any other file meant for a person go under `reports/`, which section 4.4 describes.
 - The bundle is distributed as a zip with `datapackage.json` at the archive root, not inside an enclosing folder. The unpacked folder is an equally valid form.
 - Recommended file name: `<corpus slug>_<created as YYYYMMDDTHHMMSSZ>.zip`, e.g. `swiss-dailies_20261029T101100Z.zip`.
 - The bundle MAY contain other files (a README, for instance). Consumers MUST ignore files they do not know.
@@ -83,7 +85,7 @@ monitoring/            optional, see source_documents.monitoring_report_path
 
 ### 3.3 Value conventions
 
-- **Ids** are non-empty strings, unique within their resource. Any scheme works (integers written as strings, UUIDs, reused external ids). In 1.0 an id has no meaning outside its snapshot (section 10).
+- **Ids** are non-empty strings, unique within their resource. Any scheme works (integers written as strings, UUIDs, reused external ids). In 2.0 an id has no meaning outside its snapshot (section 10).
 - **Timestamps** are UTC, written exactly `YYYY-MM-DDTHH:MM:SSZ` (e.g. `2026-10-29T10:11:00Z`): every component zero-padded, a literal `T` and `Z`, no offset and no fractional seconds. Every `datetime` field, standard or flex, MUST declare `"format": "%Y-%m-%dT%H:%M:%SZ"`. With this format frictionless-py rejects offsets, a missing `Z` and fractional seconds, but it parses with `strptime`, which also accepts unpadded or space-padded components (`2026-1-9T1:2:3Z`); the validator therefore checks the exact form itself.
 - **Dates** (day precision) are written exactly `YYYY-MM-DD` (e.g. `2026-10-29`). Every `date` field, standard or flex, MUST use Table Schema's default date format: it declares no `format`, or `"format": "default"`. The validator checks the exact form, for the same reason as timestamps. The standard date fields are `published_at` when declared at day precision (section 5.1), and `start_date` and `end_date` (section 5.4).
 - **Lists** use the `array` type: a JSON array in the cell, e.g. `["The minister", "Jane Doe"]`, CSV-quoted.
@@ -122,12 +124,13 @@ Everything specific to this specification sits under one custom top-level proper
 
 | Property | Status | Content |
 | --- | --- | --- |
-| `spec_version` | MUST | Version of this specification the bundle conforms to, e.g. `"1.0.0"` (section 8). |
+| `spec_version` | MUST | Version of this specification the bundle conforms to, e.g. `"2.0.0"` (section 8). |
 | `producer.name` | MUST | Name of the software that assembled the bundle. |
 | `producer.version` | MUST | Its version. |
 | `statement_inference.description` | SHOULD | Prose: how statements were inferred (tool, model, settings). |
 | `claim_inference.description` | SHOULD | Prose: how statements were grouped into claims (time window, similarity), how actors were reconciled, and, when claims carry `start_date` and `end_date`, how those dates were determined. |
 | `corpus_attributes` | MAY | List of corpus-level flex attributes, each an object with `name`, `value` and `description`. |
+| `reports` | MAY | List of the reports under `reports/`, with where each shows the items of the tables (section 4.4). |
 
 `statement_inference` and `claim_inference` MAY carry further keys (parameters, model names); consumers MUST NOT rely on them. In `corpus_attributes`, `name` MUST match `^[a-z][a-z0-9_]*$` and be unique in the list, `value` is any JSON value, and `description` MUST be a non-empty string.
 
@@ -140,6 +143,44 @@ Each resource MUST declare `name`, `"type": "table"`, `path`, `"format": "csv"`,
 The schema of each standard resource MUST declare the primary key and foreign keys given in section 5. frictionless-py checks uniqueness and references only for the keys a schema declares, so without them duplicate ids and dangling references would go unnoticed. Further foreign keys MAY be declared on flex fields (section 6.4).
 
 Each field in a schema MUST declare `name`, `type` and a non-empty `description`. It MAY declare `title`, `format`, `constraints`, `example` and other Table Schema field properties, except the representation options forbidden by section 3.2. Appendix A shows a complete descriptor.
+
+### 4.4 Reports
+
+A bundle MAY carry reports: pages that explain how it was made and let a person follow any item through the steps that made it. They sit under one folder, `reports/`, and `snapshot.reports` lists them.
+
+**Folder.** `reports/index.html` MUST exist when `snapshot.reports` lists any report, and SHOULD link to every report it lists: it is the page to open first. Beyond that, the layout is a convention (SHOULD): `reports/` holds `index.html` and one subfolder per step that wrote reports, each with its entry page as its `index.html` (`reports/claims/index.html`), and files of no step go in `reports/misc/`. A report's own files (subpages, stylesheets, machine-readable companions) stay in its folder.
+
+**List.** `snapshot.reports` is a list of objects, in the order the reports were added:
+
+| Key | Status | Content |
+| --- | --- | --- |
+| `path` | MUST | A file under `reports/`: relative to the bundle root, with `/` separators, starting with `reports/`, and with no empty, `.` or `..` segments. |
+| `step` | MUST | Non-empty prose: the step that wrote the report, e.g. `Infer claims`. |
+| `description` | MUST | Non-empty prose: what the report holds. |
+| `mediatype` | MUST | Its media type, e.g. `text/html`, `application/json`. |
+| `links` | MAY | Where the report shows the rows of each resource: an object from a resource name to a link template. |
+
+Entries MAY carry further keys; consumers MUST NOT rely on them.
+
+**Link templates.** A template is a relative URL from the bundle root, with placeholders `{field}` that name fields of its resource: `"inferred_claims": "reports/claims/actors/{actor_id}.html#{id}"`. The braces `{` and `}` appear only in placeholders.
+
+- **Expanding** a template for a row puts the row's value in place of each placeholder, as written in the CSV file, encoded in UTF-8 and percent-encoded: every character but the unreserved ones of [RFC 3986](https://www.rfc-editor.org/rfc/rfc3986) (`A`–`Z`, `a`–`z`, `0`–`9`, `-`, `.`, `_`, `~`) is encoded. A row with a null value for any placeholder has no link.
+- **The result** is a URL reference relative to the bundle root, usable as it is as an href from a page at the root. Its part before any `#`, percent-decoded, is the path of a file in the bundle, under `reports/`, with the path rules of `path`; the part after `#`, if any, is a fragment that names an element of that file.
+- A template MUST NOT carry a scheme, a query (`?`) or a backslash.
+- Several reports may link the same resource: each shows its rows in its own way (a document's score in one, its translation in another).
+
+Example: a report of claim inference with a page per actor, which anchors each claim by its id.
+
+```json
+"reports": [
+  {"path": "reports/claims/index.html", "step": "Infer claims", "mediatype": "text/html",
+   "description": "How the claims were made, with a page per actor.",
+   "links": {"inferred_actors": "reports/claims/actors/{id}.html",
+             "inferred_claims": "reports/claims/actors/{actor_id}.html#{id}"}}
+]
+```
+
+The reference validator checks that every listed report exists, that every template names a declared resource and its fields, and that every row's link leads to a file of the bundle. It does not check fragments.
 
 ## 5. Resources
 
@@ -172,7 +213,6 @@ One row per source document. Primary key: `id`.
 | `outlet` | string | conventional | yes | Name of the publishing outlet. |
 | `language` | string | conventional | yes | BCP 47 language tag of the document, e.g. `fr`, `de-CH`. Its statements and claims are in English regardless (section 2). |
 | `main_point` | string | conventional | yes | The document's main point, as identified by the producer's analysis. |
-| `monitoring_report_path` | string | conventional | yes | Path of the latest processing monitoring report (HTML): relative to the bundle root, with `/` separators, starting with `monitoring/`, and with no `.` or `..` segments. |
 
 ### 5.2 Inferred actors (`inferred_actors`)
 
@@ -286,7 +326,8 @@ Each problem is reported once, under one code: a problem that frictionless alrea
 | `claim-dates-invalid` | A claim's `start_date` is later than its `end_date`. | custom |
 | `offsets-out-of-range` | A statement breaks `char_start < char_end ≤ source_text_length`. | custom |
 | `aliases-invalid` | `raw_actor_aliases` is not a non-empty array of non-empty strings. | custom |
-| `monitoring-report-invalid` | `monitoring_report_path` is not a path of the form required by section 5.1, or points to a file absent from the bundle. | custom |
+| `report-invalid` | `snapshot.reports` is not a list, or an entry breaks section 4.4: a missing or empty key, a `path` that is not of the required form or points to a file absent from the bundle, `links` that is not an object of strings; or `reports/index.html` is missing while reports are listed. | custom |
+| `report-link-invalid` | A link template breaks section 4.4: it names a resource that is not declared or a field its resource does not declare, has a brace outside a placeholder, a scheme, a query or a backslash, or does not lead under `reports/`; or, for a row, its link leads to a file absent from the bundle. Fragments are not checked. | custom |
 | `table-invalid` | frictionless reports an error on a resource that no code above covers. The message names frictionless's error type. | frictionless |
 
 ### 7.2 Warnings
@@ -317,7 +358,7 @@ The reference validator is the Python package `obs-corpus-snapshot` (import name
 - Each issue holds `code` (from the tables above), `severity`, `message`, `count` (number of occurrences), and where applicable `resource`, `field`, `row_ids` (the `id` of the first 20 affected rows) and `row_numbers` (their position in the CSV file, the header being row 1). Occurrences with the same code, resource, field and kind of problem form one issue, so a problem repeated on many rows is reported once.
 - Command line: `snapshot-validate PATH [--json] [--strict [--allow CODE]...]`, also available as `python -m obs_corpus_snapshot`. Exit code 0 when valid, 1 when there are errors, 2 when the path cannot be read. `--strict` (`strict=True`) turns warnings into errors, except those whose code is given with `--allow` (repeatable); it is meant for producers' continuous integration.
 - Implementation: the descriptor is checked first (sections 4 to 6), then the raw bytes of each CSV file (byte order mark, line terminators). frictionless-py then validates the tables against an *effective* descriptor: the declared one with the representation options of section 3.2 removed, the CSV dialect fixed, and the types, formats, constraints and keys of section 5 imposed, so that the data is checked against this specification even where the descriptor departs from it. Its error types are mapped to the codes above. Finally the custom row checks read the CSV files with Python's `csv` module. Custom checks skip the cells and rows frictionless already flagged, and the tables whose header does not match.
-- Rules are applied as defined by the bundle's declared `spec_version` (section 8).
+- Rules are applied as defined by the bundle's declared `spec_version` (section 8). This version of the validator supports major version 2; bundles of major version 1 are checked with release 1.0.0 of the validator.
 
 ## 8. Versioning and compatibility
 
@@ -333,7 +374,7 @@ Rules:
 
 1. Producers MUST write the version they implement.
 2. Consumers MUST refuse a bundle whose major version they do not support.
-3. A consumer built for version 1.y can read any 1.x bundle. When x > y, it treats fields it does not know as flex fields and resources it does not know as extra resources, and ignores `snapshot` properties it does not know. Whatever x and y, it interprets a column as a conventional field only if the bundle's declared version defines that field.
+3. A consumer built for version N.y can read any N.x bundle of the same major version N. When x > y, it treats fields it does not know as flex fields and resources it does not know as extra resources, and ignores `snapshot` properties it does not know. Whatever x and y, it interprets a column as a conventional field only if the bundle's declared version defines that field.
 4. The validator applies the rules of the bundle's declared version, including its standard names (section 6.2).
 
 ## 9. Implementation notes (informative)
@@ -395,7 +436,7 @@ frictionless-py also accepts a few things this specification forbids: unpadded d
 
 ## 10. Out of scope
 
-Topics deliberately left out of 1.0:
+Topics deliberately left out of 2.0:
 
 - **Comparing snapshots.** Ids carry no meaning across snapshots. The only reliable cross-snapshot key is (`origin_system`, `origin_id`) for source documents; statements, claims and actors cannot be matched between two snapshots, and consumers that update from a newer snapshot regenerate their derived data. A later version could let producers declare stable ids per resource, with rules for when an id must change.
 - **Monitoring actor reconciliation.** Raw aliases are kept on statements, but how they map to actors is not recorded.
@@ -403,7 +444,7 @@ Topics deliberately left out of 1.0:
 
 ## Appendix A. Example descriptor
 
-A complete `datapackage.json` for a bundle that carries every standard field, one flex field (`paywalled`) and one corpus attribute, with `published_at` declared at day precision. It validates with frictionless-py 5.19 to 5.21, and is the descriptor of the example bundle `examples/swiss-dailies/` in the specification's repository. Producers can start from it and delete the conventional fields they do not use.
+A complete `datapackage.json` for a bundle that carries every standard field, one flex field (`paywalled`), one corpus attribute and one report, with `published_at` declared at day precision. It validates with frictionless-py 5.19 to 5.21, and is the descriptor of the example bundle `examples/swiss-dailies/` in the specification's repository. Producers can start from it and delete the conventional fields they do not use.
 
 ```json
 {
@@ -412,12 +453,18 @@ A complete `datapackage.json` for a bundle that carries every standard field, on
   "title": "Swiss daily newspapers",
   "created": "2026-10-29T10:11:00Z",
   "snapshot": {
-    "spec_version": "1.0.0",
+    "spec_version": "2.0.0",
     "producer": {"name": "snapshot-builder", "version": "0.4.2"},
     "statement_inference": {"description": "Statements extracted from each document by Karaage; see its release notes for the model per version."},
     "claim_inference": {"description": "Statements by the same reconciled actor grouped when semantically similar and published within 7 days of each other. Aliases reconciled by name clustering and manual review. start_date and end_date are the earliest and latest publication dates of the documents of a claim's statements."},
     "corpus_attributes": [
       {"name": "country", "value": "CH", "description": "Country of the outlets (ISO 3166-1 alpha-2)."}
+    ],
+    "reports": [
+      {"path": "reports/statements/index.html", "step": "Infer statements", "mediatype": "text/html",
+       "description": "How statements were inferred, with a page per document that anchors each of its statements.",
+       "links": {"source_documents": "reports/statements/{id}.html",
+                 "inferred_statements": "reports/statements/{source_document_id}.html#{id}"}}
     ]
   },
   "resources": [
@@ -442,7 +489,6 @@ A complete `datapackage.json` for a bundle that carries every standard field, on
           {"name": "outlet", "type": "string", "description": "Name of the publishing outlet."},
           {"name": "language", "type": "string", "description": "BCP 47 language tag of the document."},
           {"name": "main_point", "type": "string", "description": "The document's main point, as identified by the producer's analysis."},
-          {"name": "monitoring_report_path", "type": "string", "description": "Path of the latest processing monitoring report, relative to the bundle root and starting with monitoring/."},
           {"name": "paywalled", "type": "boolean", "description": "Flex: true when the article was behind a paywall at collection time."}
         ],
         "primaryKey": ["id"]
@@ -521,3 +567,4 @@ A complete `datapackage.json` for a bundle that carries every standard field, on
 | Version | Date | Changes |
 | --- | --- | --- |
 | 1.0.0 | 29 October 2026 | First release. |
+| 2.0.0 | not released | Reports: `reports/` replaces `monitoring/`, with `reports/index.html` as the page to open first; `snapshot.reports` lists the reports, with link templates from the rows of each resource to the pages that show them (section 4.4). `source_documents.monitoring_report_path` and the error `monitoring-report-invalid` are removed; the errors `report-invalid` and `report-link-invalid` are added. |

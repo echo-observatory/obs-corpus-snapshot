@@ -248,22 +248,6 @@ def test_aliases_not_an_array_is_a_cell_error(bundle, value):
     assert codes(bundle.validate()) == {"cell-invalid"}
 
 
-@pytest.mark.parametrize(
-    "value",
-    [
-        "monitoring/doc-002.html",
-        "reports/doc-001.html",
-        "monitoring/../datapackage.json",
-        "monitoring\\doc-001.html",
-        "/monitoring/doc-001.html",
-        "monitoring//doc-001.html",
-    ],
-)
-def test_monitoring_report_invalid(bundle, value):
-    bundle.set_cell("source_documents", "doc-001", "monitoring_report_path", value)
-    assert codes(bundle.validate()) == {"monitoring-report-invalid"}
-
-
 def test_hash_mismatch_is_table_invalid(bundle):
     bundle.edit(lambda d: bundle.resource(d, "inferred_actors").__setitem__("hash", "sha256:" + "0" * 64))
     assert codes(bundle.validate()) == {"table-invalid"}

@@ -15,6 +15,7 @@ from __future__ import annotations
 import csv
 import json
 import unicodedata
+from html import escape
 from datetime import date, datetime, timezone
 from pathlib import Path
 
@@ -43,7 +44,6 @@ DOCUMENTS = [
         "outlet": "Le Quotidien Lémanique",
         "language": "fr",
         "main_point": "A city councillor calls for lower public transport fares from January.",
-        "monitoring_report_path": "monitoring/doc-001.html",
         "paywalled": False,
     },
     {
@@ -63,7 +63,6 @@ DOCUMENTS = [
         "outlet": "Zürcher Abendpost",
         "language": "de",
         "main_point": "Transport operators reject a fare cut without extra funding.",
-        "monitoring_report_path": None,
         "paywalled": True,
     },
 ]
@@ -124,7 +123,7 @@ def write_table(name: str, header: list[str], rows: list[list[object]]) -> None:
 def main() -> None:
     descriptor = json.loads((HERE / "swiss-dailies" / "datapackage.json").read_text(encoding="utf-8"))
     (OUT / "data").mkdir(parents=True, exist_ok=True)
-    (OUT / "monitoring").mkdir(exist_ok=True)
+    (OUT / "reports" / "statements").mkdir(parents=True, exist_ok=True)
 
     def header(resource: str) -> list[str]:
         r = next(r for r in descriptor["resources"] if r["name"] == resource)
@@ -162,11 +161,29 @@ def main() -> None:
         claim_rows.append([row[k] for k in header("inferred_claims")])
     write_table("inferred_claims", header("inferred_claims"), claim_rows)
 
-    (OUT / "monitoring" / "doc-001.html").write_text(
-        "<!doctype html>\n<html lang=\"en\"><meta charset=\"utf-8\"><title>doc-001 processing report</title>\n"
-        "<body><h1>doc-001</h1><p>Fetched, cleaned and processed by statement inference without errors.</p></body></html>\n",
-        encoding="utf-8",
-    )
+    write_reports()
+
+
+def page(title: str, body: str) -> str:
+    return (f'<!doctype html>\n<html lang="en">\n<head><meta charset="utf-8"><title>{escape(title)}</title></head>\n'
+            f"<body>\n<h1>{escape(title)}</h1>\n{body}\n</body>\n</html>\n")
+
+
+def write_reports() -> None:
+    """reports/: the index, and a report of statement inference with a page per document (section 4.4)."""
+    reports = OUT / "reports"
+    (reports / "index.html").write_text(page("Reports", (
+        '<p>Open the report of statement inference: <a href="statements/index.html">statements/index.html</a>.</p>')),
+        encoding="utf-8")
+    docs = "".join(f'<li><a href="{d["id"]}.html">{d["id"]}</a></li>' for d in DOCUMENTS)
+    (reports / "statements" / "index.html").write_text(page("Statement inference", (
+        "<p>Statements extracted from each document by Karaage, without errors.</p>\n"
+        f"<ul>{docs}</ul>")), encoding="utf-8")
+    for d in DOCUMENTS:
+        items = "".join(f'<li id="{sid}">{escape(text)}</li>' for sid, doc, _, text, *_ in STATEMENTS if doc == d["id"])
+        (reports / "statements" / f'{d["id"]}.html').write_text(page(d["id"], (
+            f'<p><a href="index.html">Statement inference</a></p>\n<p>Fetched, cleaned and processed without errors.</p>\n'
+            f"<ol>{items}</ol>")), encoding="utf-8")
 
 
 if __name__ == "__main__":

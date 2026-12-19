@@ -25,7 +25,7 @@ def test_descriptor_breaks_data_package_profile(bundle):
     assert "licenses" in issue(report, "descriptor-invalid").message
 
 
-@pytest.mark.parametrize("version", [None, "1.0", "v1.0.0", "01.0.0", 1])
+@pytest.mark.parametrize("version", [None, "2.0", "v2.0.0", "02.0.0", 2])
 def test_spec_version_malformed(bundle, version):
     def fn(d):
         if version is None:
@@ -37,8 +37,9 @@ def test_spec_version_malformed(bundle, version):
     assert codes(bundle.validate()) == {"spec-version-unsupported"}
 
 
-def test_spec_version_other_major(bundle):
-    bundle.edit(lambda d: d["snapshot"].__setitem__("spec_version", "2.0.0"))
+@pytest.mark.parametrize("version", ["1.0.0", "3.0.0"])
+def test_spec_version_other_major(bundle, version):
+    bundle.edit(lambda d: d["snapshot"].__setitem__("spec_version", version))
     report = bundle.validate()
     assert codes(report) == {"spec-version-unsupported"}
     assert not report.valid
@@ -46,7 +47,7 @@ def test_spec_version_other_major(bundle):
 
 def test_spec_version_newer_minor_is_lenient(bundle):
     def fn(d):
-        d["snapshot"]["spec_version"] = "1.3.0"
+        d["snapshot"]["spec_version"] = "2.3.0"
         d["snapshot"]["future_property"] = {"anything": True}
 
     bundle.edit(fn)
@@ -56,7 +57,7 @@ def test_spec_version_newer_minor_is_lenient(bundle):
 
 
 def test_newer_patch_is_fine(bundle):
-    bundle.edit(lambda d: d["snapshot"].__setitem__("spec_version", "1.0.7"))
+    bundle.edit(lambda d: d["snapshot"].__setitem__("spec_version", "2.0.7"))
     assert codes(bundle.validate()) == set()
 
 
@@ -251,7 +252,7 @@ def test_required_field_missing(bundle):
 
 
 def test_conventional_fields_may_be_dropped(bundle):
-    for name in ("title", "url", "outlet", "language", "main_point", "monitoring_report_path"):
+    for name in ("title", "url", "outlet", "language", "main_point"):
         bundle.drop_column("source_documents", name)
     bundle.drop_column("inferred_actors", "kind")
     bundle.drop_column("inferred_statements", "text_short")

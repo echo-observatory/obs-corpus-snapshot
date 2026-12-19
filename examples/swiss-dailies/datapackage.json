@@ -4,12 +4,18 @@
   "title": "Swiss daily newspapers",
   "created": "2026-10-29T10:11:00Z",
   "snapshot": {
-    "spec_version": "1.0.0",
+    "spec_version": "2.0.0",
     "producer": {"name": "snapshot-builder", "version": "0.4.2"},
     "statement_inference": {"description": "Statements extracted from each document by Karaage; see its release notes for the model per version."},
     "claim_inference": {"description": "Statements by the same reconciled actor grouped when semantically similar and published within 7 days of each other. Aliases reconciled by name clustering and manual review. start_date and end_date are the earliest and latest publication dates of the documents of a claim's statements."},
     "corpus_attributes": [
       {"name": "country", "value": "CH", "description": "Country of the outlets (ISO 3166-1 alpha-2)."}
+    ],
+    "reports": [
+      {"path": "reports/statements/index.html", "step": "Infer statements", "mediatype": "text/html",
+       "description": "How statements were inferred, with a page per document that anchors each of its statements.",
+       "links": {"source_documents": "reports/statements/{id}.html",
+                 "inferred_statements": "reports/statements/{source_document_id}.html#{id}"}}
     ]
   },
   "resources": [
@@ -34,7 +40,6 @@
           {"name": "outlet", "type": "string", "description": "Name of the publishing outlet."},
           {"name": "language", "type": "string", "description": "BCP 47 language tag of the document."},
           {"name": "main_point", "type": "string", "description": "The document's main point, as identified by the producer's analysis."},
-          {"name": "monitoring_report_path", "type": "string", "description": "Path of the latest processing monitoring report, relative to the bundle root and starting with monitoring/."},
           {"name": "paywalled", "type": "boolean", "description": "Flex: true when the article was behind a paywall at collection time."}
         ],
         "primaryKey": ["id"]

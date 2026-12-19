@@ -79,6 +79,10 @@ class ResourceSpec:
         return None
 
 
+#: The values of inferred_statements.claim_status (section 5.3).
+CLAIM_STATUSES = ("claimed", "set-aside", "claim-rejected")
+
+
 def _req(name: str, type_: str, *, nullable: bool = False, **kw) -> FieldSpec:
     return FieldSpec(name, (type_,), required=True, nullable=nullable, **kw)
 
@@ -120,6 +124,7 @@ INFERRED_STATEMENTS = ResourceSpec(
         _req("id", "string"),
         _req("source_document_id", "string"),
         _req("claim_id", "string", nullable=True),
+        _req("claim_status", "string", enum=CLAIM_STATUSES),
         _req("text", "string"),
         _req("inferred_at", "datetime"),
         _req("inference_tool", "string"),
@@ -235,12 +240,14 @@ CODES: dict[str, Code] = {
         Code("claim-dates-invalid", "error", "A claim's start_date is later than its end_date."),
         Code("offsets-out-of-range", "error", "A statement breaks char_start < char_end <= source_text_length."),
         Code("aliases-invalid", "error", "raw_actor_aliases is not a non-empty array of non-empty strings."),
+        Code("claim-status-invalid", "error", "A statement's claim_status disagrees with its claim_id."),
         Code("report-invalid", "error", "snapshot.reports or one of its entries breaks section 4.4, or reports/index.html is missing."),
         Code("report-link-invalid", "error", "A link template breaks section 4.4, or a row's link leads to an absent file."),
         Code("revision-invalid", "error", "snapshot.revisions or one of its entries breaks section 4.5."),
         Code("sharing-invalid", "error", "A sharing label is not public or restricted, a standard resource carries one, or snapshot.files is malformed."),
         Code("table-invalid", "error", "frictionless reports another error on a resource."),
-        Code("statement-set-aside", "warning", "Some statements have a null claim_id."),
+        Code("statement-set-aside", "warning", "Some statements were set aside by claim inference."),
+        Code("statement-claim-rejected", "warning", "Some statements belong to a claim left out of the bundle."),
         Code("actor-without-claims", "warning", "No claim references an actor."),
         Code("source-text-changed", "warning", "A statement's source_text_length differs from its document's text length."),
         Code("published-at-missing", "warning", "source_documents has no published_at column, or some values are null."),

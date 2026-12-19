@@ -245,6 +245,7 @@ class _Validation:
         self.claimed_actors: set[str] = set()
         self.referenced_claims: set[str] = set()
         self.set_aside = 0
+        self.claim_rejected = 0
         self.changed_docs: set[str] = set()
         # Reports (section 4.4): templates as listed, then the usable ones by resource.
         self.templates: list[tuple[str, str, Any]] = []
@@ -1265,17 +1266,24 @@ class _Validation:
         statement_id = row.get("id")
         loc = {"resource": info.name, "row_id": statement_id, "row_number": rn}
         claim_id = row.get("claim_id")
-        if claim_id is None:
-            if (info.name, rn, "claim_id") not in self.flagged_cells:
-                self.set_aside += 1
-                self.add(
-                    "statement-set-aside",
-                    "statements with a null claim_id were set aside by claim inference (section 2, rule 3)",
-                    field="claim_id",
-                    **loc,
-                )
-        else:
+        status = self._ok(info, rn, row, "claim_status")
+        if claim_id is not None:
             self.referenced_claims.add(claim_id)
+            if status in ("set-aside", "claim-rejected"):
+                self.add("claim-status-invalid", f"a statement with claim_status {status} has no claim_id, but this one has one",
+                         field="claim_status", kind=status, **loc)
+        elif (info.name, rn, "claim_id") not in self.flagged_cells:
+            if status == "claimed":
+                self.add("claim-status-invalid", "a statement with claim_status claimed has a claim_id, but this one has none",
+                         field="claim_status", kind="claimed", **loc)
+            elif status == "claim-rejected":
+                self.claim_rejected += 1
+                self.add("statement-claim-rejected",
+                         "statements whose claim was left out of the bundle (section 2, rule 3)", field="claim_status", **loc)
+            else:  # set-aside, or a status already reported
+                self.set_aside += 1
+                self.add("statement-set-aside",
+                         "statements set aside by claim inference (section 2, rule 3)", field="claim_status", **loc)
 
         values = [self._ok(info, rn, row, f) for f in ("source_text_length", "char_start", "char_end")]
         offsets = _ints(values)
@@ -1350,6 +1358,7 @@ class _Validation:
         stats: dict[str, Any] = {
             "rows": {n: self.row_counts[n] for n in order},
             "set_aside_statements": self.set_aside,
+            "claim_rejected_statements": self.claim_rejected,
             "documents_with_changed_text": len(self.changed_docs),
         }
         if self.error_limit_reached:

@@ -256,17 +256,55 @@ def test_hash_mismatch_is_table_invalid(bundle):
 # --- warnings
 
 
+def _statement(**cells):
+    row = {"id": "st-6", "source_document_id": "doc-002", "text": "Unattributed.", "inferred_at": "2026-10-29T09:30:00Z",
+           "inference_tool": "karaage", "inference_version": "1.2.0", "source_text_length": "231",
+           "char_start": "0", "char_end": "10", "claim_status": "set-aside"}
+    return row | cells
+
+
 def test_statement_set_aside(bundle):
-    bundle.append_row(
-        "inferred_statements",
-        {"id": "st-6", "source_document_id": "doc-002", "text": "Unattributed.", "inferred_at": "2026-10-29T09:30:00Z",
-         "inference_tool": "karaage", "inference_version": "1.2.0", "source_text_length": "231",
-         "char_start": "0", "char_end": "10"},
-    )
+    bundle.append_row("inferred_statements", _statement())
     report = bundle.validate()
     assert report.valid
     assert codes(report) == {"statement-set-aside"}
     assert report.stats["set_aside_statements"] == 1
+    assert report.stats["claim_rejected_statements"] == 0
+
+
+def test_statement_claim_rejected(bundle):
+    bundle.append_row("inferred_statements", _statement(claim_status="claim-rejected"))
+    report = bundle.validate()
+    assert report.valid
+    assert codes(report) == {"statement-claim-rejected"}  # apart from set-aside statements
+    assert report.stats["claim_rejected_statements"] == 1
+    assert report.stats["set_aside_statements"] == 0
+
+
+@pytest.mark.parametrize(
+    "cells",
+    [
+        {"claim_status": "claimed"},  # claimed, with no claim
+        {"claim_status": "set-aside", "claim_id": "claim-4"},
+        {"claim_status": "claim-rejected", "claim_id": "claim-4"},
+    ],
+)
+def test_claim_status_invalid(bundle, cells):
+    bundle.append_row("inferred_statements", _statement(**cells))
+    report = bundle.validate()
+    assert codes(report) == {"claim-status-invalid"}
+    assert issue(report, "claim-status-invalid").row_ids == ["st-6"]
+
+
+@pytest.mark.parametrize("value", ["", "rejected"])
+def test_claim_status_value(bundle, value):
+    bundle.set_cell("inferred_statements", "st-1", "claim_status", value)
+    assert codes(bundle.validate()) == {"cell-invalid"}
+
+
+def test_claim_status_is_required(bundle):
+    bundle.drop_column("inferred_statements", "claim_status")
+    assert "field-missing" in codes(bundle.validate())
 
 
 def test_actor_without_claims(bundle):

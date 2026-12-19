@@ -80,7 +80,8 @@
         "fields": [
           {"name": "id", "type": "string", "constraints": {"required": true}, "description": "Statement id, unique in the snapshot.", "sharing": "public"},
           {"name": "source_document_id", "type": "string", "constraints": {"required": true}, "description": "Document the statement was inferred from.", "sharing": "public"},
-          {"name": "claim_id", "type": "string", "description": "Claim the statement belongs to; null when set aside.", "sharing": "public"},
+          {"name": "claim_id", "type": "string", "description": "Claim the statement belongs to; null when it is in no claim.", "sharing": "public"},
+          {"name": "claim_status", "type": "string", "constraints": {"required": true, "enum": ["claimed", "set-aside", "claim-rejected"]}, "description": "claimed: in the claim of claim_id; set-aside: kept out of every claim by claim inference; claim-rejected: in a claim left out of the bundle.", "sharing": "public"},
           {"name": "text", "type": "string", "constraints": {"required": true}, "description": "The statement, in English.", "sharing": "restricted"},
           {"name": "inferred_at", "type": "datetime", "format": "%Y-%m-%dT%H:%M:%SZ", "constraints": {"required": true}, "description": "When the statement was inferred (UTC).", "sharing": "public"},
           {"name": "inference_tool", "type": "string", "constraints": {"required": true}, "description": "Name of the statement inference tool.", "sharing": "public"},

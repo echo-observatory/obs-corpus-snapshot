@@ -142,7 +142,7 @@ def main() -> None:
     for sid, doc, claim, text, excerpt, aliases in STATEMENTS:
         start = texts[doc].index(excerpt)  # Python str indices are code points
         row = {
-            "id": sid, "source_document_id": doc, "claim_id": claim, "text": text,
+            "id": sid, "source_document_id": doc, "claim_id": claim, "claim_status": "claimed" if claim else "set-aside", "text": text,
             "inferred_at": INFERRED_AT, "inference_tool": "karaage", "inference_version": "1.2.0",
             "source_text_length": len(texts[doc]), "char_start": start, "char_end": start + len(excerpt),
             "raw_actor_aliases": aliases,

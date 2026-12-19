@@ -40,8 +40,8 @@ error   cell-invalid  inferred_statements.inferred_at
 error   dangling-reference  inferred_claims.actor_id
         actor_id points to no row of inferred_actors (id)
         ids: claim-4
-warning statement-set-aside  inferred_statements.claim_id
-        statements with a null claim_id were set aside by claim inference (section 2, rule 3)
+warning statement-set-aside  inferred_statements.claim_status
+        statements set aside by claim inference (section 2, rule 3)
         ids: st-4
 rows: source_documents 2, inferred_actors 3, inferred_statements 5, inferred_claims 4
 ```

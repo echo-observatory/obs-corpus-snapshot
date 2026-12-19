@@ -47,7 +47,7 @@ Attribution rules:
 
 1. Actor attribution lives on claims only. The actor of a statement is the actor of its claim.
 2. A statement belongs to at most one claim, and normally to exactly one. Single-statement claims are expected and common.
-3. A statement in no claim has been deliberately set aside by claim inference; it is kept for monitoring and has no actor.
+3. A statement in no claim either was set aside by claim inference, which kept it out of every claim, or belongs to a claim that was left out of the bundle (rejected, for instance for staying too close to its source). Its `claim_status` says which. It is kept for monitoring and has no actor.
 4. A claim may group statements from several source documents.
 5. How claim inference groups statements (time window, similarity, reconciliation) is up to the producer and is described in prose in the descriptor (section 4).
 
@@ -327,7 +327,8 @@ One row per inferred statement. Primary key: `id`. Foreign keys: `source_documen
 | --- | --- | --- | --- | --- |
 | `id` | string | required | no | Statement id, unique in the snapshot. |
 | `source_document_id` | string | required | no | Document the statement was inferred from. |
-| `claim_id` | string | required | yes | Claim the statement belongs to; null when the statement was set aside (section 2, rule 3). |
+| `claim_id` | string | required | yes | Claim the statement belongs to; null when it is in no claim (section 2, rule 3). |
+| `claim_status` | string | required | no | Whether the statement is in a claim (constraint `"enum": ["claimed", "set-aside", "claim-rejected"]`): `claimed`, in the claim of `claim_id`; `set-aside`, kept out of every claim by claim inference; `claim-rejected`, in a claim that was left out of the bundle. `claim_id` is set exactly when the status is `claimed`. |
 | `text` | string | required | no | The statement, in English. |
 | `inferred_at` | datetime | required | no | When the statement was inferred. |
 | `inference_tool` | string | required | no | Name of the statement inference tool, e.g. `karaage`. |
@@ -421,6 +422,7 @@ Each problem is reported once, under one code: a problem that frictionless alrea
 | `claim-dates-invalid` | A claim's `start_date` is later than its `end_date`. | custom |
 | `offsets-out-of-range` | A statement breaks `char_start < char_end ≤ source_text_length`. | custom |
 | `aliases-invalid` | `raw_actor_aliases` is not a non-empty array of non-empty strings. | custom |
+| `claim-status-invalid` | A statement's `claim_status` disagrees with its `claim_id`: `claimed` with a null `claim_id`, or `set-aside` or `claim-rejected` with one. (A value outside the three is `cell-invalid`.) | custom |
 | `report-invalid` | `snapshot.reports` is not a list, or an entry breaks section 4.4: a missing or empty key, a `path` that is not of the required form or points to a file absent from the bundle, `links` that is not an object of strings; or `reports/index.html` is missing while reports are listed. | custom |
 | `report-link-invalid` | A link template breaks section 4.4: it names a resource that is not declared or a field its resource does not declare, has a brace outside a placeholder, a scheme, a query or a backslash, or does not lead under `reports/`; or, for a row, its link leads to a file absent from the bundle. Fragments are not checked. | custom |
 | `revision-invalid` | `snapshot.revisions` is not a list, or an entry breaks section 4.5: a missing or ill-typed key, revision numbers that are not 1…n, an `at` in the wrong format, earlier than `created` or than the previous entry's, a `tool` without a name, or without a version though not `manual`, an empty `writes`, or a `reads` or `writes` item that is not a resource name, a `resource.field` or a path under `reports/`. | custom |
@@ -431,7 +433,8 @@ Each problem is reported once, under one code: a problem that frictionless alrea
 
 | Code | Raised when |
 | --- | --- |
-| `statement-set-aside` | Some statements have a null `claim_id` (section 2, rule 3). Reported once, with their count. |
+| `statement-set-aside` | Some statements were set aside by claim inference (`claim_status` `set-aside`; section 2, rule 3). Reported once, with their count. |
+| `statement-claim-rejected` | Some statements belong to a claim that was left out of the bundle (`claim_status` `claim-rejected`; section 2, rule 3). Reported once, with their count. |
 | `actor-without-claims` | No claim references an actor. |
 | `source-text-changed` | A statement's `source_text_length` differs from the current length of its document's `text`; its excerpt location is approximate (section 9.1). |
 | `published-at-missing` | `source_documents` has no `published_at` column, or some of its values are null. |
@@ -446,14 +449,14 @@ Each problem is reported once, under one code: a problem that frictionless alrea
 
 Other SHOULD rules of this specification, such as the spelling of new `source_documents.type` values or copying descriptions from Appendix A, are not checked.
 
-Some warnings report situations that this specification allows: set-aside statements, changed texts, homonyms, undated documents. A producer whose pipeline produces them by design allows those codes explicitly in strict mode (section 7.3).
+Some warnings report situations that this specification allows: statements set aside or whose claim was rejected, changed texts, homonyms, undated documents. A producer whose pipeline produces them by design allows those codes explicitly in strict mode (section 7.3).
 
 ### 7.3 Reference validator
 
 The reference validator is the Python package `obs-corpus-snapshot` (import name `obs_corpus_snapshot`), maintained in the same repository as this specification. Producers and consumers both depend on it; install it from a clone of the repository with `pip install .`. It requires Python 3.10 or later and frictionless-py (section 9.4).
 
 - Entry point: `validate(path, *, strict=False, allow=()) -> Report`, where `path` is a zip, a bundle folder or a `datapackage.json`. It raises `UnreadableBundleError` when the path cannot be read.
-- `Report` holds `valid` (true when there are no errors), `errors` and `warnings` (lists of issues), `spec_version` (as declared by the bundle) and `stats`: `rows` (row count per resource), `set_aside_statements` and `documents_with_changed_text`. `to_dict()`, `to_json()` and `format_text()` serialise it.
+- `Report` holds `valid` (true when there are no errors), `errors` and `warnings` (lists of issues), `spec_version` (as declared by the bundle) and `stats`: `rows` (row count per resource), `set_aside_statements`, `claim_rejected_statements` and `documents_with_changed_text`. `to_dict()`, `to_json()` and `format_text()` serialise it.
 - Each issue holds `code` (from the tables above), `severity`, `message`, `count` (number of occurrences), and where applicable `resource`, `field`, `row_ids` (the `id` of the first 20 affected rows) and `row_numbers` (their position in the CSV file, the header being row 1). Occurrences with the same code, resource, field and kind of problem form one issue, so a problem repeated on many rows is reported once.
 - Command line: `snapshot-validate PATH [--json] [--strict [--allow CODE]...]`, also available as `python -m obs_corpus_snapshot`. Exit code 0 when valid, 1 when there are errors, 2 when the path cannot be read. `--strict` (`strict=True`) turns warnings into errors, except those whose code is given with `--allow` (repeatable); it is meant for producers' continuous integration.
 - Implementation: the descriptor is checked first (sections 4 to 6), then the raw bytes of each CSV file (byte order mark, line terminators). frictionless-py then validates the tables against an *effective* descriptor: the declared one with the representation options of section 3.2 removed, the CSV dialect fixed, and the types, formats, constraints and keys of section 5 imposed, so that the data is checked against this specification even where the descriptor departs from it. Its error types are mapped to the codes above. Finally the custom row checks read the CSV files with Python's `csv` module. Custom checks skip the cells and rows frictionless already flagged, and the tables whose header does not match.
@@ -509,7 +512,7 @@ docs, actors, statements, claims = (read(f) for f in
     ["source_documents", "inferred_actors",
      "inferred_statements", "inferred_claims"])
 
-# Each inferred statement with its claim's actor (NaN for set-aside statements)
+# Each inferred statement with its claim's actor (NaN for statements in no claim)
 st = statements.merge(claims[["id", "actor_id"]],
                       left_on="claim_id", right_on="id",
                       how="left", suffixes=("", "_claim"))
@@ -629,7 +632,8 @@ A complete `datapackage.json` for a bundle that carries every standard field, on
         "fields": [
           {"name": "id", "type": "string", "constraints": {"required": true}, "description": "Statement id, unique in the snapshot.", "sharing": "public"},
           {"name": "source_document_id", "type": "string", "constraints": {"required": true}, "description": "Document the statement was inferred from.", "sharing": "public"},
-          {"name": "claim_id", "type": "string", "description": "Claim the statement belongs to; null when set aside.", "sharing": "public"},
+          {"name": "claim_id", "type": "string", "description": "Claim the statement belongs to; null when it is in no claim.", "sharing": "public"},
+          {"name": "claim_status", "type": "string", "constraints": {"required": true, "enum": ["claimed", "set-aside", "claim-rejected"]}, "description": "claimed: in the claim of claim_id; set-aside: kept out of every claim by claim inference; claim-rejected: in a claim left out of the bundle.", "sharing": "public"},
           {"name": "text", "type": "string", "constraints": {"required": true}, "description": "The statement, in English.", "sharing": "restricted"},
           {"name": "inferred_at", "type": "datetime", "format": "%Y-%m-%dT%H:%M:%SZ", "constraints": {"required": true}, "description": "When the statement was inferred (UTC).", "sharing": "public"},
           {"name": "inference_tool", "type": "string", "constraints": {"required": true}, "description": "Name of the statement inference tool.", "sharing": "public"},
@@ -675,4 +679,4 @@ A complete `datapackage.json` for a bundle that carries every standard field, on
 | Version | Date | Changes |
 | --- | --- | --- |
 | 1.0.0 | 29 October 2026 | First release. |
-| 2.0.0 | not released | Reports: `reports/` replaces `monitoring/`, with `reports/index.html` as the page to open first; `snapshot.reports` lists the reports, with link templates from the rows of each resource to the pages that show them (section 4.4). `source_documents.monitoring_report_path` and the error `monitoring-report-invalid` are removed; the errors `report-invalid` and `report-link-invalid` are added. The short version moves from statements to claims: `inferred_statements.text_short` is removed, and `inferred_claims.text_short` added (conventional). Revisions: `snapshot.revisions` records the changes made to a bundle after its creation, with the error `revision-invalid`, the warning `layer-stale`, and the file name `<slug>_<created>_r<N>.zip` (section 4.5). Sharing: every field, corpus attribute and file is labelled `public` or `restricted` (field property and attribute key `sharing`, `snapshot.files`), anything unlabelled counting as `restricted`, with the error `sharing-invalid`, the warning `sharing-undeclared` and the helper `sharing()` (section 4.6). |
+| 2.0.0 | not released | Reports: `reports/` replaces `monitoring/`, with `reports/index.html` as the page to open first; `snapshot.reports` lists the reports, with link templates from the rows of each resource to the pages that show them (section 4.4). `source_documents.monitoring_report_path` and the error `monitoring-report-invalid` are removed; the errors `report-invalid` and `report-link-invalid` are added. The short version moves from statements to claims: `inferred_statements.text_short` is removed, and `inferred_claims.text_short` added (conventional). Revisions: `snapshot.revisions` records the changes made to a bundle after its creation, with the error `revision-invalid`, the warning `layer-stale`, and the file name `<slug>_<created>_r<N>.zip` (section 4.5). Sharing: every field, corpus attribute and file is labelled `public` or `restricted` (field property and attribute key `sharing`, `snapshot.files`), anything unlabelled counting as `restricted`, with the error `sharing-invalid`, the warning `sharing-undeclared` and the helper `sharing()` (section 4.6). Claim status: `inferred_statements.claim_status` (required) says whether a statement is in a claim, was set aside, or belongs to a rejected claim, with the error `claim-status-invalid` and the warning `statement-claim-rejected`; `statement-set-aside` counts only statements set aside (section 2, rule 3). |

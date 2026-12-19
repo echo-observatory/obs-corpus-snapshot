@@ -9,6 +9,7 @@ See snapshot-specification-2.0.md for the format and the meaning of each issue c
 
 from .report import Issue, Report
 from .rules import CODES, ERROR_CODES, LATEST_SPEC_VERSION, WARNING_CODES
+from .sharing import sharing
 from .validator import UnreadableBundleError, validate
 
 __version__ = "2.0.0.dev0"
@@ -22,5 +23,6 @@ __all__ = [
     "UnreadableBundleError",
     "WARNING_CODES",
     "__version__",
+    "sharing",
     "validate",
 ]

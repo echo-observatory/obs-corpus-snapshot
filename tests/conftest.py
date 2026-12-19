@@ -73,6 +73,8 @@ class Bundle:
         self.write_rows(resource, rows)
 
     def add_column(self, resource: str, field: dict[str, Any], value: str = "") -> None:
+        """Add a field and its column. The field is labelled public unless it says otherwise (section 4.6)."""
+        field = {"sharing": "public", **field}
         self.edit(lambda d: self.resource(d, resource)["schema"]["fields"].append(field))
         rows = self.rows(resource)
         rows[0].append(field["name"])

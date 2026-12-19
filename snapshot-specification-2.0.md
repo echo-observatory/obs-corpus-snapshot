@@ -132,8 +132,9 @@ Everything specific to this specification sits under one custom top-level proper
 | `corpus_attributes` | MAY | List of corpus-level flex attributes, each an object with `name`, `value` and `description`. |
 | `reports` | MAY | List of the reports under `reports/`, with where each shows the items of the tables (section 4.4). |
 | `revisions` | MAY | Ordered list of the revisions made to the bundle after it was created (section 4.5). |
+| `files` | MAY | The sharing labels of the files outside the data tables (section 4.6). |
 
-`statement_inference` and `claim_inference` MAY carry further keys (parameters, model names); consumers MUST NOT rely on them. In `corpus_attributes`, `name` MUST match `^[a-z][a-z0-9_]*$` and be unique in the list, `value` is any JSON value, and `description` MUST be a non-empty string.
+`statement_inference` and `claim_inference` MAY carry further keys (parameters, model names); consumers MUST NOT rely on them. In `corpus_attributes`, `name` MUST match `^[a-z][a-z0-9_]*$` and be unique in the list, `value` is any JSON value, and `description` MUST be a non-empty string. An attribute SHOULD carry a `sharing` label (section 4.6).
 
 The `snapshot` object MUST NOT carry properties other than those of the table above, so that later minor versions can add properties without colliding with producers' own. Producer-specific information goes in `corpus_attributes`, or under `statement_inference` and `claim_inference` for details of the inference. Consumers MUST ignore `snapshot` properties they do not know, which may come from a later minor version (section 8).
 
@@ -143,7 +144,7 @@ Each resource MUST declare `name`, `"type": "table"`, `path`, `"format": "csv"`,
 
 The schema of each standard resource MUST declare the primary key and foreign keys given in section 5. frictionless-py checks uniqueness and references only for the keys a schema declares, so without them duplicate ids and dangling references would go unnoticed. Further foreign keys MAY be declared on flex fields (section 6.4).
 
-Each field in a schema MUST declare `name`, `type` and a non-empty `description`. It MAY declare `title`, `format`, `constraints`, `example` and other Table Schema field properties, except the representation options forbidden by section 3.2. Appendix A shows a complete descriptor.
+Each field in a schema MUST declare `name`, `type` and a non-empty `description`. It SHOULD declare a `sharing` label (section 4.6). It MAY declare `title`, `format`, `constraints`, `example` and other Table Schema field properties, except the representation options forbidden by section 3.2. Appendix A shows a complete descriptor.
 
 ### 4.4 Reports
 
@@ -231,6 +232,50 @@ Example: a map, then a manual merge of two actors.
 ```
 
 The map is not stale: revision 2 changes nothing it read. Had revision 2 changed `inferred_claims.text`, revision 1 would be stale until a later revision wrote `claim_map` and `reports/map/` again.
+
+### 4.6 Sharing
+
+A snapshot holds content that may not leave the team that made it, for legal and ethical reasons (the text of the sources, and what reproduces it), next to metadata and inferred texts that may be published. Labels say which is which, so that no consumer has to guess.
+
+**Principle.** As open as possible, as closed as necessary, following the FAIR principles. Bibliographic metadata (titles, outlets, URLs, dates, ids) is public: it is how a source is found and cited. Content that reproduces a restricted source, or is derived from one, stays restricted, unless the process that made it moved it away from the source: a translation of a restricted text is restricted; claims that claim inference rewrote away from their statements' wording may be public though the statements are not.
+
+**Labels.** A label is one of two values:
+
+- `public`: may leave the data boundary;
+- `restricted`: stays inside it.
+
+Labels are per field, attribute or file; there are no labels per row. The software that writes something into the bundle labels it, from the labels of what it was computed from and the settings of the process that computed it.
+
+**What carries a label:**
+
+- **Every field,** standard and flex alike, SHOULD carry the property `sharing`. An extra resource MAY carry `sharing` as the label of its fields as a whole; a field's own label takes precedence. A standard resource MUST NOT carry one: its fields are labelled one by one.
+- **Every corpus attribute** SHOULD carry a `sharing` key.
+- **Every file outside the data tables** SHOULD be labelled by `snapshot.files`: a list of objects with a `path`, a file or a folder ending with `/`, with the path rules of section 4.4 but not limited to `reports/`, and a `sharing` label. The longest `path` that matches a file applies: the file itself, or the deepest folder that holds it. `datapackage.json` and the data tables take no label here: the descriptor is public (below), and a table's cells take their field's label. Files and folders whose name starts with `.` (system files such as `.DS_Store`) and the folder `__MACOSX/` are not counted.
+- **Reports** hold full documents: `reports/` is labelled `restricted`, unless nothing in the bundle is.
+
+Anything unlabelled counts as `restricted`, and the validator warns about it (`sharing-undeclared`).
+
+**The rest of the descriptor is public:** `name`, `title`, `description`, the prose of `snapshot` (inference descriptions, report descriptions, revisions) and the fields' descriptions. Producers MUST NOT put restricted content in it.
+
+**Rule for consumers.** Anything that leaves the data boundary carries only public values: a published page, a public release, data sent to an external service or AI app. A copy with only public values is not a snapshot, because `text` is required: consumers filter what they output, and this specification defines no redacted bundle.
+
+**Labels state intent; they don't guarantee anything.** A claim rewritten away from its source can still come close to its wording.
+
+**Precedence, for software that reads labels.** A field: its own `sharing`, else its extra resource's, else `restricted`. An attribute: its `sharing`, else `restricted`. A file: the entry of `snapshot.files` with the longest matching `path`, else `restricted`. The reference validator's helper `sharing()` applies these rules (section 7.3).
+
+**Guidance (informative): usual labels when the source text is restricted.**
+
+| Content | Label | Why |
+| --- | --- | --- |
+| `source_documents.text`, and a translation or source text kept in a flex field | restricted | The source's words, or a translation of them. |
+| `title`, `outlet`, `url`, `published_at`, `origin_system`, `origin_id`, `language`, `type`, `updated_at`, ids | public | Bibliographic metadata: how a source is found and cited. |
+| `main_point` | restricted, unless its process keeps it away from the source's wording | A model's sentence about the text, not checked against its wording. |
+| Statements' `text` | public if statement inference keeps it away from the source's wording, otherwise restricted | Depends on the process. |
+| Claims' `text` and `text_short` | the label of the statements they come from, unless claim inference rewrites them away from the source | Depends on the process. |
+| Offsets, `source_text_length`, `raw_actor_aliases`, `inference_*`, actors | public | Positions, names and provenance. |
+| `reports/` | restricted | Reports quote full documents. |
+
+When the source text is public, everything can be.
 
 ## 5. Resources
 
@@ -338,11 +383,11 @@ Standard names, of fields, resources and `snapshot` properties alike, are those 
 
 ### 6.3 Corpus-level flex attributes
 
-Attributes of the snapshot as a whole go in `snapshot.corpus_attributes` (section 4.2), each with a `name`, a `value` and a `description`.
+Attributes of the snapshot as a whole go in `snapshot.corpus_attributes` (section 4.2), each with a `name`, a `value`, a `description` and a `sharing` label (section 4.6).
 
 ### 6.4 Extra resources
 
-A bundle MAY contain further tabular resources, for instance an `outlets` table. Each MUST follow the rules of sections 3 and 4.3, carry a name other than the four standard ones, and be stored at `data/<resource name>.csv`, like the standard tables. Every field of an extra resource is documented like a flex field (section 6.2), and its schema SHOULD declare a primary key. A flex field of a standard table MAY reference an extra resource through a foreign key (e.g. `source_documents.outlet_id` → `outlets.id`). Consumers MUST ignore extra resources they do not know.
+A bundle MAY contain further tabular resources, for instance an `outlets` table. Each MUST follow the rules of sections 3 and 4.3, carry a name other than the four standard ones, and be stored at `data/<resource name>.csv`, like the standard tables. Every field of an extra resource is documented like a flex field (section 6.2), and its schema SHOULD declare a primary key. An extra resource MAY declare a `sharing` label for its fields as a whole (section 4.6). A flex field of a standard table MAY reference an extra resource through a foreign key (e.g. `source_documents.outlet_id` → `outlets.id`). Consumers MUST ignore extra resources they do not know.
 
 ## 7. Validation
 
@@ -379,6 +424,7 @@ Each problem is reported once, under one code: a problem that frictionless alrea
 | `report-invalid` | `snapshot.reports` is not a list, or an entry breaks section 4.4: a missing or empty key, a `path` that is not of the required form or points to a file absent from the bundle, `links` that is not an object of strings; or `reports/index.html` is missing while reports are listed. | custom |
 | `report-link-invalid` | A link template breaks section 4.4: it names a resource that is not declared or a field its resource does not declare, has a brace outside a placeholder, a scheme, a query or a backslash, or does not lead under `reports/`; or, for a row, its link leads to a file absent from the bundle. Fragments are not checked. | custom |
 | `revision-invalid` | `snapshot.revisions` is not a list, or an entry breaks section 4.5: a missing or ill-typed key, revision numbers that are not 1…n, an `at` in the wrong format, earlier than `created` or than the previous entry's, a `tool` without a name, or without a version though not `manual`, an empty `writes`, or a `reads` or `writes` item that is not a resource name, a `resource.field` or a path under `reports/`. | custom |
+| `sharing-invalid` | A `sharing` label is neither `public` nor `restricted`, a standard resource carries one, or `snapshot.files` is not a list of objects with a `path` of the form section 4.6 requires and a `sharing` label. | custom |
 | `table-invalid` | frictionless reports an error on a resource that no code above covers. The message names frictionless's error type. | frictionless |
 
 ### 7.2 Warnings
@@ -395,6 +441,7 @@ Each problem is reported once, under one code: a problem that frictionless alrea
 | `flex-name-style` | A flex field name does not match `^[a-z][a-z0-9_]*$`. |
 | `recommended-property-missing` | `title`, `snapshot.statement_inference.description` or `snapshot.claim_inference.description` is missing. |
 | `layer-stale` | A revision is stale (section 4.5): a later revision writes an item that overlaps one it read, and neither that revision nor a later one writes again everything it wrote. The message names both revisions. |
+| `sharing-undeclared` | A field, a corpus attribute or a file has no `sharing` label, and counts as `restricted` (section 4.6). Reported once per resource, once for the attributes and once for the files, with the names. |
 | `spec-version-newer-minor` | The bundle declares a minor version newer than the validator knows. The validator then treats fields it does not know as flex fields and resources it does not know as extra resources, and ignores `snapshot` properties it does not know. |
 
 Other SHOULD rules of this specification, such as the spelling of new `source_documents.type` values or copying descriptions from Appendix A, are not checked.
@@ -410,6 +457,7 @@ The reference validator is the Python package `obs-corpus-snapshot` (import name
 - Each issue holds `code` (from the tables above), `severity`, `message`, `count` (number of occurrences), and where applicable `resource`, `field`, `row_ids` (the `id` of the first 20 affected rows) and `row_numbers` (their position in the CSV file, the header being row 1). Occurrences with the same code, resource, field and kind of problem form one issue, so a problem repeated on many rows is reported once.
 - Command line: `snapshot-validate PATH [--json] [--strict [--allow CODE]...]`, also available as `python -m obs_corpus_snapshot`. Exit code 0 when valid, 1 when there are errors, 2 when the path cannot be read. `--strict` (`strict=True`) turns warnings into errors, except those whose code is given with `--allow` (repeatable); it is meant for producers' continuous integration.
 - Implementation: the descriptor is checked first (sections 4 to 6), then the raw bytes of each CSV file (byte order mark, line terminators). frictionless-py then validates the tables against an *effective* descriptor: the declared one with the representation options of section 3.2 removed, the CSV dialect fixed, and the types, formats, constraints and keys of section 5 imposed, so that the data is checked against this specification even where the descriptor departs from it. Its error types are mapped to the codes above. Finally the custom row checks read the CSV files with Python's `csv` module. Custom checks skip the cells and rows frictionless already flagged, and the tables whose header does not match.
+- Helper: `sharing(descriptor, files=())` returns the effective label of every field (as `resource.field`), every corpus attribute, and each bundle-relative path in `files`, by the precedence of section 4.6.
 - Rules are applied as defined by the bundle's declared `spec_version` (section 8). This version of the validator supports major version 2; bundles of major version 1 are checked with release 1.0.0 of the validator.
 
 ## 8. Versioning and compatibility
@@ -496,7 +544,7 @@ Topics deliberately left out of 2.0:
 
 ## Appendix A. Example descriptor
 
-A complete `datapackage.json` for a bundle that carries every standard field, one flex field (`paywalled`), one corpus attribute, one report and one revision, with `published_at` declared at day precision. It validates with frictionless-py 5.19 to 5.21, and is the descriptor of the example bundle `examples/swiss-dailies/` in the specification's repository. Producers can start from it and delete the conventional fields they do not use.
+A complete `datapackage.json` for a bundle that carries every standard field, one flex field (`paywalled`), one corpus attribute, one report and one revision, with a sharing label on everything, with `published_at` declared at day precision. It validates with frictionless-py 5.19 to 5.21, and is the descriptor of the example bundle `examples/swiss-dailies/` in the specification's repository. Producers can start from it and delete the conventional fields they do not use.
 
 ```json
 {
@@ -510,7 +558,7 @@ A complete `datapackage.json` for a bundle that carries every standard field, on
     "statement_inference": {"description": "Statements extracted from each document by Karaage; see its release notes for the model per version."},
     "claim_inference": {"description": "Statements by the same reconciled actor grouped when semantically similar and published within 7 days of each other. Aliases reconciled by name clustering and manual review. start_date and end_date are the earliest and latest publication dates of the documents of a claim's statements."},
     "corpus_attributes": [
-      {"name": "country", "value": "CH", "description": "Country of the outlets (ISO 3166-1 alpha-2)."}
+      {"name": "country", "value": "CH", "description": "Country of the outlets (ISO 3166-1 alpha-2).", "sharing": "public"}
     ],
     "reports": [
       {"path": "reports/statements/index.html", "step": "Infer statements", "mediatype": "text/html",
@@ -522,6 +570,9 @@ A complete `datapackage.json` for a bundle that carries every standard field, on
       {"revision": 1, "at": "2026-10-30T08:15:00Z", "tool": {"name": "manual"},
        "description": "Renamed actor-3, given as Die regionalen Verkehrsbetriebe, to its English name.",
        "reads": [], "writes": ["inferred_actors.canonical_name"]}
+    ],
+    "files": [
+      {"path": "reports/", "sharing": "restricted"}
     ]
   },
   "resources": [
@@ -534,19 +585,19 @@ A complete `datapackage.json` for a bundle that carries every standard field, on
       "encoding": "utf-8",
       "schema": {
         "fields": [
-          {"name": "id", "type": "string", "constraints": {"required": true}, "description": "Document id, unique in the snapshot."},
-          {"name": "text", "type": "string", "constraints": {"required": true}, "description": "Full text of the document; reference for statement offsets."},
-          {"name": "origin_system", "type": "string", "constraints": {"required": true}, "description": "System the document was obtained from, e.g. newsapi."},
-          {"name": "origin_id", "type": "string", "constraints": {"required": true}, "description": "Id of the document in origin_system."},
-          {"name": "type", "type": "string", "constraints": {"required": true}, "description": "Kind of document, e.g. article."},
-          {"name": "updated_at", "type": "datetime", "format": "%Y-%m-%dT%H:%M:%SZ", "constraints": {"required": true}, "description": "Last time this document was created or modified in the corpus (UTC)."},
-          {"name": "published_at", "type": "date", "description": "Publication date (day precision)."},
-          {"name": "title", "type": "string", "description": "Headline or title."},
-          {"name": "url", "type": "string", "format": "uri", "description": "Public URL of the document."},
-          {"name": "outlet", "type": "string", "description": "Name of the publishing outlet."},
-          {"name": "language", "type": "string", "description": "BCP 47 language tag of the document."},
-          {"name": "main_point", "type": "string", "description": "The document's main point, as identified by the producer's analysis."},
-          {"name": "paywalled", "type": "boolean", "description": "Flex: true when the article was behind a paywall at collection time."}
+          {"name": "id", "type": "string", "constraints": {"required": true}, "description": "Document id, unique in the snapshot.", "sharing": "public"},
+          {"name": "text", "type": "string", "constraints": {"required": true}, "description": "Full text of the document; reference for statement offsets.", "sharing": "restricted"},
+          {"name": "origin_system", "type": "string", "constraints": {"required": true}, "description": "System the document was obtained from, e.g. newsapi.", "sharing": "public"},
+          {"name": "origin_id", "type": "string", "constraints": {"required": true}, "description": "Id of the document in origin_system.", "sharing": "public"},
+          {"name": "type", "type": "string", "constraints": {"required": true}, "description": "Kind of document, e.g. article.", "sharing": "public"},
+          {"name": "updated_at", "type": "datetime", "format": "%Y-%m-%dT%H:%M:%SZ", "constraints": {"required": true}, "description": "Last time this document was created or modified in the corpus (UTC).", "sharing": "public"},
+          {"name": "published_at", "type": "date", "description": "Publication date (day precision).", "sharing": "public"},
+          {"name": "title", "type": "string", "description": "Headline or title.", "sharing": "public"},
+          {"name": "url", "type": "string", "format": "uri", "description": "Public URL of the document.", "sharing": "public"},
+          {"name": "outlet", "type": "string", "description": "Name of the publishing outlet.", "sharing": "public"},
+          {"name": "language", "type": "string", "description": "BCP 47 language tag of the document.", "sharing": "public"},
+          {"name": "main_point", "type": "string", "description": "The document's main point, as identified by the producer's analysis.", "sharing": "restricted"},
+          {"name": "paywalled", "type": "boolean", "description": "Flex: true when the article was behind a paywall at collection time.", "sharing": "public"}
         ],
         "primaryKey": ["id"]
       }
@@ -560,9 +611,9 @@ A complete `datapackage.json` for a bundle that carries every standard field, on
       "encoding": "utf-8",
       "schema": {
         "fields": [
-          {"name": "id", "type": "string", "constraints": {"required": true}, "description": "Actor id, unique in the snapshot."},
-          {"name": "canonical_name", "type": "string", "constraints": {"required": true}, "description": "Canonical name of the actor."},
-          {"name": "kind", "type": "string", "constraints": {"enum": ["person", "organisation"]}, "description": "Kind of actor: person or organisation; null when unknown."}
+          {"name": "id", "type": "string", "constraints": {"required": true}, "description": "Actor id, unique in the snapshot.", "sharing": "public"},
+          {"name": "canonical_name", "type": "string", "constraints": {"required": true}, "description": "Canonical name of the actor.", "sharing": "public"},
+          {"name": "kind", "type": "string", "constraints": {"enum": ["person", "organisation"]}, "description": "Kind of actor: person or organisation; null when unknown.", "sharing": "public"}
         ],
         "primaryKey": ["id"]
       }
@@ -576,17 +627,17 @@ A complete `datapackage.json` for a bundle that carries every standard field, on
       "encoding": "utf-8",
       "schema": {
         "fields": [
-          {"name": "id", "type": "string", "constraints": {"required": true}, "description": "Statement id, unique in the snapshot."},
-          {"name": "source_document_id", "type": "string", "constraints": {"required": true}, "description": "Document the statement was inferred from."},
-          {"name": "claim_id", "type": "string", "description": "Claim the statement belongs to; null when set aside."},
-          {"name": "text", "type": "string", "constraints": {"required": true}, "description": "The statement, in English."},
-          {"name": "inferred_at", "type": "datetime", "format": "%Y-%m-%dT%H:%M:%SZ", "constraints": {"required": true}, "description": "When the statement was inferred (UTC)."},
-          {"name": "inference_tool", "type": "string", "constraints": {"required": true}, "description": "Name of the statement inference tool."},
-          {"name": "inference_version", "type": "string", "constraints": {"required": true}, "description": "Version of the statement inference tool."},
-          {"name": "source_text_length", "type": "integer", "constraints": {"required": true, "minimum": 1}, "description": "Length of the document text at inference time, in code points."},
-          {"name": "char_start", "type": "integer", "constraints": {"required": true, "minimum": 0}, "description": "Start of the source excerpt, 0-based, inclusive, in code points."},
-          {"name": "char_end", "type": "integer", "constraints": {"required": true, "minimum": 1}, "description": "End of the source excerpt, exclusive, in code points."},
-          {"name": "raw_actor_aliases", "type": "array", "description": "Names given to the speaker by statement inference, before reconciliation (JSON array)."}
+          {"name": "id", "type": "string", "constraints": {"required": true}, "description": "Statement id, unique in the snapshot.", "sharing": "public"},
+          {"name": "source_document_id", "type": "string", "constraints": {"required": true}, "description": "Document the statement was inferred from.", "sharing": "public"},
+          {"name": "claim_id", "type": "string", "description": "Claim the statement belongs to; null when set aside.", "sharing": "public"},
+          {"name": "text", "type": "string", "constraints": {"required": true}, "description": "The statement, in English.", "sharing": "restricted"},
+          {"name": "inferred_at", "type": "datetime", "format": "%Y-%m-%dT%H:%M:%SZ", "constraints": {"required": true}, "description": "When the statement was inferred (UTC).", "sharing": "public"},
+          {"name": "inference_tool", "type": "string", "constraints": {"required": true}, "description": "Name of the statement inference tool.", "sharing": "public"},
+          {"name": "inference_version", "type": "string", "constraints": {"required": true}, "description": "Version of the statement inference tool.", "sharing": "public"},
+          {"name": "source_text_length", "type": "integer", "constraints": {"required": true, "minimum": 1}, "description": "Length of the document text at inference time, in code points.", "sharing": "public"},
+          {"name": "char_start", "type": "integer", "constraints": {"required": true, "minimum": 0}, "description": "Start of the source excerpt, 0-based, inclusive, in code points.", "sharing": "public"},
+          {"name": "char_end", "type": "integer", "constraints": {"required": true, "minimum": 1}, "description": "End of the source excerpt, exclusive, in code points.", "sharing": "public"},
+          {"name": "raw_actor_aliases", "type": "array", "description": "Names given to the speaker by statement inference, before reconciliation (JSON array).", "sharing": "public"}
         ],
         "primaryKey": ["id"],
         "foreignKeys": [{"fields": ["source_document_id"], "reference": {"resource": "source_documents", "fields": ["id"]}}, {"fields": ["claim_id"], "reference": {"resource": "inferred_claims", "fields": ["id"]}}]
@@ -601,15 +652,15 @@ A complete `datapackage.json` for a bundle that carries every standard field, on
       "encoding": "utf-8",
       "schema": {
         "fields": [
-          {"name": "id", "type": "string", "constraints": {"required": true}, "description": "Claim id, unique in the snapshot."},
-          {"name": "actor_id", "type": "string", "constraints": {"required": true}, "description": "The actor making the claim."},
-          {"name": "text", "type": "string", "constraints": {"required": true}, "description": "The claim, restated as one English text."},
-          {"name": "text_short", "type": "string", "description": "A shorter version of the claim, in English."},
-          {"name": "inferred_at", "type": "datetime", "format": "%Y-%m-%dT%H:%M:%SZ", "constraints": {"required": true}, "description": "When the claim was inferred (UTC)."},
-          {"name": "inference_tool", "type": "string", "constraints": {"required": true}, "description": "Name of the claim inference tool."},
-          {"name": "inference_version", "type": "string", "constraints": {"required": true}, "description": "Version of the claim inference tool."},
-          {"name": "start_date", "type": "date", "description": "First day of the period over which the actor made the claim."},
-          {"name": "end_date", "type": "date", "description": "Last day of the period over which the actor made the claim."}
+          {"name": "id", "type": "string", "constraints": {"required": true}, "description": "Claim id, unique in the snapshot.", "sharing": "public"},
+          {"name": "actor_id", "type": "string", "constraints": {"required": true}, "description": "The actor making the claim.", "sharing": "public"},
+          {"name": "text", "type": "string", "constraints": {"required": true}, "description": "The claim, restated as one English text.", "sharing": "public"},
+          {"name": "text_short", "type": "string", "description": "A shorter version of the claim, in English.", "sharing": "public"},
+          {"name": "inferred_at", "type": "datetime", "format": "%Y-%m-%dT%H:%M:%SZ", "constraints": {"required": true}, "description": "When the claim was inferred (UTC).", "sharing": "public"},
+          {"name": "inference_tool", "type": "string", "constraints": {"required": true}, "description": "Name of the claim inference tool.", "sharing": "public"},
+          {"name": "inference_version", "type": "string", "constraints": {"required": true}, "description": "Version of the claim inference tool.", "sharing": "public"},
+          {"name": "start_date", "type": "date", "description": "First day of the period over which the actor made the claim.", "sharing": "public"},
+          {"name": "end_date", "type": "date", "description": "Last day of the period over which the actor made the claim.", "sharing": "public"}
         ],
         "primaryKey": ["id"],
         "foreignKeys": [{"fields": ["actor_id"], "reference": {"resource": "inferred_actors", "fields": ["id"]}}]
@@ -624,4 +675,4 @@ A complete `datapackage.json` for a bundle that carries every standard field, on
 | Version | Date | Changes |
 | --- | --- | --- |
 | 1.0.0 | 29 October 2026 | First release. |
-| 2.0.0 | not released | Reports: `reports/` replaces `monitoring/`, with `reports/index.html` as the page to open first; `snapshot.reports` lists the reports, with link templates from the rows of each resource to the pages that show them (section 4.4). `source_documents.monitoring_report_path` and the error `monitoring-report-invalid` are removed; the errors `report-invalid` and `report-link-invalid` are added. The short version moves from statements to claims: `inferred_statements.text_short` is removed, and `inferred_claims.text_short` added (conventional). Revisions: `snapshot.revisions` records the changes made to a bundle after its creation, with the error `revision-invalid`, the warning `layer-stale`, and the file name `<slug>_<created>_r<N>.zip` (section 4.5). |
+| 2.0.0 | not released | Reports: `reports/` replaces `monitoring/`, with `reports/index.html` as the page to open first; `snapshot.reports` lists the reports, with link templates from the rows of each resource to the pages that show them (section 4.4). `source_documents.monitoring_report_path` and the error `monitoring-report-invalid` are removed; the errors `report-invalid` and `report-link-invalid` are added. The short version moves from statements to claims: `inferred_statements.text_short` is removed, and `inferred_claims.text_short` added (conventional). Revisions: `snapshot.revisions` records the changes made to a bundle after its creation, with the error `revision-invalid`, the warning `layer-stale`, and the file name `<slug>_<created>_r<N>.zip` (section 4.5). Sharing: every field, corpus attribute and file is labelled `public` or `restricted` (field property and attribute key `sharing`, `snapshot.files`), anything unlabelled counting as `restricted`, with the error `sharing-invalid`, the warning `sharing-undeclared` and the helper `sharing()` (section 4.6). |

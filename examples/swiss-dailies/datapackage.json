@@ -9,7 +9,7 @@
     "statement_inference": {"description": "Statements extracted from each document by Karaage; see its release notes for the model per version."},
     "claim_inference": {"description": "Statements by the same reconciled actor grouped when semantically similar and published within 7 days of each other. Aliases reconciled by name clustering and manual review. start_date and end_date are the earliest and latest publication dates of the documents of a claim's statements."},
     "corpus_attributes": [
-      {"name": "country", "value": "CH", "description": "Country of the outlets (ISO 3166-1 alpha-2)."}
+      {"name": "country", "value": "CH", "description": "Country of the outlets (ISO 3166-1 alpha-2).", "sharing": "public"}
     ],
     "reports": [
       {"path": "reports/statements/index.html", "step": "Infer statements", "mediatype": "text/html",
@@ -21,6 +21,9 @@
       {"revision": 1, "at": "2026-10-30T08:15:00Z", "tool": {"name": "manual"},
        "description": "Renamed actor-3, given as Die regionalen Verkehrsbetriebe, to its English name.",
        "reads": [], "writes": ["inferred_actors.canonical_name"]}
+    ],
+    "files": [
+      {"path": "reports/", "sharing": "restricted"}
     ]
   },
   "resources": [
@@ -33,19 +36,19 @@
       "encoding": "utf-8",
       "schema": {
         "fields": [
-          {"name": "id", "type": "string", "constraints": {"required": true}, "description": "Document id, unique in the snapshot."},
-          {"name": "text", "type": "string", "constraints": {"required": true}, "description": "Full text of the document; reference for statement offsets."},
-          {"name": "origin_system", "type": "string", "constraints": {"required": true}, "description": "System the document was obtained from, e.g. newsapi."},
-          {"name": "origin_id", "type": "string", "constraints": {"required": true}, "description": "Id of the document in origin_system."},
-          {"name": "type", "type": "string", "constraints": {"required": true}, "description": "Kind of document, e.g. article."},
-          {"name": "updated_at", "type": "datetime", "format": "%Y-%m-%dT%H:%M:%SZ", "constraints": {"required": true}, "description": "Last time this document was created or modified in the corpus (UTC)."},
-          {"name": "published_at", "type": "date", "description": "Publication date (day precision)."},
-          {"name": "title", "type": "string", "description": "Headline or title."},
-          {"name": "url", "type": "string", "format": "uri", "description": "Public URL of the document."},
-          {"name": "outlet", "type": "string", "description": "Name of the publishing outlet."},
-          {"name": "language", "type": "string", "description": "BCP 47 language tag of the document."},
-          {"name": "main_point", "type": "string", "description": "The document's main point, as identified by the producer's analysis."},
-          {"name": "paywalled", "type": "boolean", "description": "Flex: true when the article was behind a paywall at collection time."}
+          {"name": "id", "type": "string", "constraints": {"required": true}, "description": "Document id, unique in the snapshot.", "sharing": "public"},
+          {"name": "text", "type": "string", "constraints": {"required": true}, "description": "Full text of the document; reference for statement offsets.", "sharing": "restricted"},
+          {"name": "origin_system", "type": "string", "constraints": {"required": true}, "description": "System the document was obtained from, e.g. newsapi.", "sharing": "public"},
+          {"name": "origin_id", "type": "string", "constraints": {"required": true}, "description": "Id of the document in origin_system.", "sharing": "public"},
+          {"name": "type", "type": "string", "constraints": {"required": true}, "description": "Kind of document, e.g. article.", "sharing": "public"},
+          {"name": "updated_at", "type": "datetime", "format": "%Y-%m-%dT%H:%M:%SZ", "constraints": {"required": true}, "description": "Last time this document was created or modified in the corpus (UTC).", "sharing": "public"},
+          {"name": "published_at", "type": "date", "description": "Publication date (day precision).", "sharing": "public"},
+          {"name": "title", "type": "string", "description": "Headline or title.", "sharing": "public"},
+          {"name": "url", "type": "string", "format": "uri", "description": "Public URL of the document.", "sharing": "public"},
+          {"name": "outlet", "type": "string", "description": "Name of the publishing outlet.", "sharing": "public"},
+          {"name": "language", "type": "string", "description": "BCP 47 language tag of the document.", "sharing": "public"},
+          {"name": "main_point", "type": "string", "description": "The document's main point, as identified by the producer's analysis.", "sharing": "restricted"},
+          {"name": "paywalled", "type": "boolean", "description": "Flex: true when the article was behind a paywall at collection time.", "sharing": "public"}
         ],
         "primaryKey": ["id"]
       }
@@ -59,9 +62,9 @@
       "encoding": "utf-8",
       "schema": {
         "fields": [
-          {"name": "id", "type": "string", "constraints": {"required": true}, "description": "Actor id, unique in the snapshot."},
-          {"name": "canonical_name", "type": "string", "constraints": {"required": true}, "description": "Canonical name of the actor."},
-          {"name": "kind", "type": "string", "constraints": {"enum": ["person", "organisation"]}, "description": "Kind of actor: person or organisation; null when unknown."}
+          {"name": "id", "type": "string", "constraints": {"required": true}, "description": "Actor id, unique in the snapshot.", "sharing": "public"},
+          {"name": "canonical_name", "type": "string", "constraints": {"required": true}, "description": "Canonical name of the actor.", "sharing": "public"},
+          {"name": "kind", "type": "string", "constraints": {"enum": ["person", "organisation"]}, "description": "Kind of actor: person or organisation; null when unknown.", "sharing": "public"}
         ],
         "primaryKey": ["id"]
       }
@@ -75,17 +78,17 @@
       "encoding": "utf-8",
       "schema": {
         "fields": [
-          {"name": "id", "type": "string", "constraints": {"required": true}, "description": "Statement id, unique in the snapshot."},
-          {"name": "source_document_id", "type": "string", "constraints": {"required": true}, "description": "Document the statement was inferred from."},
-          {"name": "claim_id", "type": "string", "description": "Claim the statement belongs to; null when set aside."},
-          {"name": "text", "type": "string", "constraints": {"required": true}, "description": "The statement, in English."},
-          {"name": "inferred_at", "type": "datetime", "format": "%Y-%m-%dT%H:%M:%SZ", "constraints": {"required": true}, "description": "When the statement was inferred (UTC)."},
-          {"name": "inference_tool", "type": "string", "constraints": {"required": true}, "description": "Name of the statement inference tool."},
-          {"name": "inference_version", "type": "string", "constraints": {"required": true}, "description": "Version of the statement inference tool."},
-          {"name": "source_text_length", "type": "integer", "constraints": {"required": true, "minimum": 1}, "description": "Length of the document text at inference time, in code points."},
-          {"name": "char_start", "type": "integer", "constraints": {"required": true, "minimum": 0}, "description": "Start of the source excerpt, 0-based, inclusive, in code points."},
-          {"name": "char_end", "type": "integer", "constraints": {"required": true, "minimum": 1}, "description": "End of the source excerpt, exclusive, in code points."},
-          {"name": "raw_actor_aliases", "type": "array", "description": "Names given to the speaker by statement inference, before reconciliation (JSON array)."}
+          {"name": "id", "type": "string", "constraints": {"required": true}, "description": "Statement id, unique in the snapshot.", "sharing": "public"},
+          {"name": "source_document_id", "type": "string", "constraints": {"required": true}, "description": "Document the statement was inferred from.", "sharing": "public"},
+          {"name": "claim_id", "type": "string", "description": "Claim the statement belongs to; null when set aside.", "sharing": "public"},
+          {"name": "text", "type": "string", "constraints": {"required": true}, "description": "The statement, in English.", "sharing": "restricted"},
+          {"name": "inferred_at", "type": "datetime", "format": "%Y-%m-%dT%H:%M:%SZ", "constraints": {"required": true}, "description": "When the statement was inferred (UTC).", "sharing": "public"},
+          {"name": "inference_tool", "type": "string", "constraints": {"required": true}, "description": "Name of the statement inference tool.", "sharing": "public"},
+          {"name": "inference_version", "type": "string", "constraints": {"required": true}, "description": "Version of the statement inference tool.", "sharing": "public"},
+          {"name": "source_text_length", "type": "integer", "constraints": {"required": true, "minimum": 1}, "description": "Length of the document text at inference time, in code points.", "sharing": "public"},
+          {"name": "char_start", "type": "integer", "constraints": {"required": true, "minimum": 0}, "description": "Start of the source excerpt, 0-based, inclusive, in code points.", "sharing": "public"},
+          {"name": "char_end", "type": "integer", "constraints": {"required": true, "minimum": 1}, "description": "End of the source excerpt, exclusive, in code points.", "sharing": "public"},
+          {"name": "raw_actor_aliases", "type": "array", "description": "Names given to the speaker by statement inference, before reconciliation (JSON array).", "sharing": "public"}
         ],
         "primaryKey": ["id"],
         "foreignKeys": [{"fields": ["source_document_id"], "reference": {"resource": "source_documents", "fields": ["id"]}}, {"fields": ["claim_id"], "reference": {"resource": "inferred_claims", "fields": ["id"]}}]
@@ -100,15 +103,15 @@
       "encoding": "utf-8",
       "schema": {
         "fields": [
-          {"name": "id", "type": "string", "constraints": {"required": true}, "description": "Claim id, unique in the snapshot."},
-          {"name": "actor_id", "type": "string", "constraints": {"required": true}, "description": "The actor making the claim."},
-          {"name": "text", "type": "string", "constraints": {"required": true}, "description": "The claim, restated as one English text."},
-          {"name": "text_short", "type": "string", "description": "A shorter version of the claim, in English."},
-          {"name": "inferred_at", "type": "datetime", "format": "%Y-%m-%dT%H:%M:%SZ", "constraints": {"required": true}, "description": "When the claim was inferred (UTC)."},
-          {"name": "inference_tool", "type": "string", "constraints": {"required": true}, "description": "Name of the claim inference tool."},
-          {"name": "inference_version", "type": "string", "constraints": {"required": true}, "description": "Version of the claim inference tool."},
-          {"name": "start_date", "type": "date", "description": "First day of the period over which the actor made the claim."},
-          {"name": "end_date", "type": "date", "description": "Last day of the period over which the actor made the claim."}
+          {"name": "id", "type": "string", "constraints": {"required": true}, "description": "Claim id, unique in the snapshot.", "sharing": "public"},
+          {"name": "actor_id", "type": "string", "constraints": {"required": true}, "description": "The actor making the claim.", "sharing": "public"},
+          {"name": "text", "type": "string", "constraints": {"required": true}, "description": "The claim, restated as one English text.", "sharing": "public"},
+          {"name": "text_short", "type": "string", "description": "A shorter version of the claim, in English.", "sharing": "public"},
+          {"name": "inferred_at", "type": "datetime", "format": "%Y-%m-%dT%H:%M:%SZ", "constraints": {"required": true}, "description": "When the claim was inferred (UTC).", "sharing": "public"},
+          {"name": "inference_tool", "type": "string", "constraints": {"required": true}, "description": "Name of the claim inference tool.", "sharing": "public"},
+          {"name": "inference_version", "type": "string", "constraints": {"required": true}, "description": "Version of the claim inference tool.", "sharing": "public"},
+          {"name": "start_date", "type": "date", "description": "First day of the period over which the actor made the claim.", "sharing": "public"},
+          {"name": "end_date", "type": "date", "description": "Last day of the period over which the actor made the claim.", "sharing": "public"}
         ],
         "primaryKey": ["id"],
         "foreignKeys": [{"fields": ["actor_id"], "reference": {"resource": "inferred_actors", "fields": ["id"]}}]

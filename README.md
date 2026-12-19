@@ -60,6 +60,10 @@ if not report.valid:
 
 report.to_dict()                                         # or to_json(), format_text()
 validate("bundle.zip", strict=True, allow=["statement-set-aside"])
+
+from obs_corpus_snapshot import sharing                  # what may leave the data boundary (section 4.6)
+labels = sharing(descriptor, files=["reports/index.html"])
+labels["fields"]["inferred_claims.text"]                 # "public" or "restricted"; unlabelled counts as restricted
 ```
 
 ## Producing a snapshot
@@ -75,6 +79,7 @@ The rules most often gotten wrong, all checked by the validator:
 - Statement and claim texts are in English, whatever the language of the document.
 - Reports and other files for a person go under `reports/`, with `reports/index.html` as the page to open first; `snapshot.reports` lists them, and its link templates must lead every row to a file of the bundle (section 4.4).
 - Software that changes a bundle after its creation (a map, a correction) appends an entry to `snapshot.revisions`, saying what it read and wrote, and keeps the earlier entries as they are (section 4.5).
+- Every field, corpus attribute and file outside the data tables carries a sharing label, `public` or `restricted` (field property and attribute key `sharing`, and `snapshot.files` for files); anything unlabelled counts as restricted. The descriptor itself is public: no restricted content in descriptions (section 4.6).
 - In the descriptor, every field has a `type` and a non-empty `description`; standard fields keep the types, formats, `required` constraints and keys of Appendix A; no `dialect`, `missingValues`, `fieldsMatch`, `trueValues` or other representation options.
 
 ## Development

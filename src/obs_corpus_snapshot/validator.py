@@ -35,6 +35,7 @@ from typing import Any, Iterable, Iterator
 from urllib.parse import quote, unquote
 
 from .report import IssueCollector, Report
+from .sharing import LABELS, counted, field_label, file_label
 from .rules import (
     DATA_PACKAGE_PROFILE,
     DATE_RE,
@@ -249,6 +250,9 @@ class _Validation:
         self.templates: list[tuple[str, str, Any]] = []
         self.links: dict[str, list[_Link]] = {}
         self.files: dict[str, bool] = {}
+        # Sharing (section 4.6).
+        self.unlabelled_fields: dict[str, list[str]] = {}
+        self.file_entries: list[dict[str, Any]] = []
 
     # -- issue helpers
 
@@ -267,6 +271,7 @@ class _Validation:
         self._check_snapshot_object(desc)
         self._check_resources(desc)
         self._check_link_templates()
+        self._check_sharing()
         self._check_bytes()
         effective = self._effective_descriptor(desc)
         self._run_frictionless(effective)
@@ -356,6 +361,8 @@ class _Validation:
             self._check_reports(snapshot["reports"])
         if "revisions" in snapshot:
             self._check_revisions(snapshot["revisions"], desc.get("created"))
+        if "files" in snapshot:
+            self._check_files(snapshot["files"])
         assert self.rules is not None
         for key in snapshot:
             if key not in self.rules.snapshot_properties and not self.newer_minor:
@@ -372,6 +379,7 @@ class _Validation:
             self.add(bad, "snapshot.corpus_attributes must be a list", kind="corpus_attributes")
             return
         seen: set[str] = set()
+        unlabelled: list[str] = []
         for i, attr in enumerate(attributes):
             where = f"snapshot.corpus_attributes[{i}]"
             if not isinstance(attr, dict) or not {"name", "value", "description"} <= attr.keys():
@@ -386,6 +394,13 @@ class _Validation:
                 seen.add(name)
             if not _nonempty_str(attr["description"]):
                 self.add(bad, f"{where}: description must be a non-empty string", kind=where)
+            if "sharing" not in attr:
+                unlabelled.append(str(name))
+            elif attr["sharing"] not in LABELS:
+                self.add("sharing-invalid", f"{where}: sharing must be public or restricted, not {_show(attr['sharing'])}", kind=where)
+        if unlabelled:
+            self.add("sharing-undeclared", f"corpus attributes with no sharing label count as restricted: {', '.join(unlabelled)}",
+                     kind="corpus_attributes", count=len(unlabelled))
 
     # -- reports (section 4.4)
 
@@ -484,6 +499,52 @@ class _Validation:
                 row_id=row.get("id"),
                 row_number=rn,
             )
+
+    # -- sharing (section 4.6)
+
+    def _check_files(self, entries: Any) -> None:
+        bad = "sharing-invalid"
+        if not isinstance(entries, list):
+            self.add(bad, "snapshot.files must be a list", kind="files")
+            return
+        for i, entry in enumerate(entries):
+            where = f"snapshot.files[{i}]"
+            if not isinstance(entry, dict):
+                self.add(bad, f"{where} must be an object with a path and a sharing label", kind=where)
+                continue
+            path, label = entry.get("path"), entry.get("sharing")
+            problem = None
+            if not _nonempty_str(path):
+                problem = "path must be a non-empty string"
+            elif "\\" in path:
+                problem = "the path uses backslashes; use /"
+            elif any(s in ("", ".", "..") for s in (path[:-1] if path.endswith("/") else path).split("/")):
+                problem = "the path has empty, . or .. segments"
+            if problem:
+                self.add(bad, f"{where}: {problem} (found {_show(path)})", kind=f"{where}.path")
+            if label not in LABELS:
+                self.add(bad, f"{where}: sharing must be public or restricted, not {_show(label)}", kind=f"{where}.sharing")
+            if not problem and label in LABELS:
+                self.file_entries.append(entry)
+
+    def _check_sharing(self) -> None:
+        for resource, names in self.unlabelled_fields.items():
+            self.add("sharing-undeclared", f"fields with no sharing label count as restricted: {', '.join(names)}",
+                     resource=resource, kind="fields", count=len(names))
+        skip = {"datapackage.json"} | {info.path for info in self.resources.values()}
+        unlabelled = []
+        for f in sorted(self.root.rglob("*")):
+            if not f.is_file():
+                continue
+            path = f.relative_to(self.root).as_posix()
+            if path in skip or not counted(path):
+                continue
+            if file_label(self.file_entries, path) is None:
+                unlabelled.append(path)
+        if unlabelled:
+            shown = ", ".join(unlabelled[:5]) + (f" and {len(unlabelled) - 5} more" if len(unlabelled) > 5 else "")
+            self.add("sharing-undeclared", f"files with no sharing label in snapshot.files count as restricted: {shown}",
+                     kind="files", count=len(unlabelled))
 
     # -- revisions (section 4.5)
 
@@ -597,6 +658,12 @@ class _Validation:
             self.add(bad, f'"encoding" must be "utf-8", not {_show(encoding)}', resource=name, kind="encoding")
         if "dialect" in raw:
             self.add(bad, 'resources declare no "dialect"; the CSV dialect is fixed by section 3.2', resource=name, kind="dialect")
+        if "sharing" in raw:
+            if info.spec:
+                self.add("sharing-invalid", "a standard resource carries no sharing label; its fields are labelled one by one",
+                         resource=name, kind="standard")
+            elif raw["sharing"] not in LABELS:
+                self.add("sharing-invalid", f"sharing must be public or restricted, not {_show(raw['sharing'])}", resource=name, kind="value")
 
         # Path and file.
         path = raw.get("path")
@@ -638,6 +705,10 @@ class _Validation:
         for option in FORBIDDEN_FIELD_OPTIONS:
             if option in f:
                 self.add("field-definition-invalid", f'fields declare no "{option}" (section 3.2)', kind=option, **loc)
+        if "sharing" in f and f["sharing"] not in LABELS:
+            self.add("sharing-invalid", f"sharing must be public or restricted, not {_show(f['sharing'])}", kind="value", **loc)
+        elif field_label(info.raw, f, standard=info.spec is not None) is None:
+            self.unlabelled_fields.setdefault(resource, []).append(name)
         spec = info.standard_field(name)
         declared_type = f.get("type")
         if spec is not None:

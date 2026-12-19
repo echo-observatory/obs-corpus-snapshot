@@ -38,6 +38,9 @@ def test_reports_inside_zip(bundle, tmp_path):
 def test_unknown_files_are_ignored(bundle):
     (bundle.root / "README.md").write_text("A snapshot.\n", encoding="utf-8")
     (bundle.root / "data" / "notes.txt").write_text("scratch\n", encoding="utf-8")
+    files = [{"path": "README.md", "sharing": "public"}, {"path": "data/notes.txt", "sharing": "restricted"},
+             {"path": "reports/", "sharing": "restricted"}]
+    bundle.edit(lambda d: d["snapshot"].__setitem__("files", files))
     assert codes(bundle.validate()) == set()
 
 

@@ -273,6 +273,7 @@ class _Validation:
         self._check_resources(desc)
         self._check_link_templates()
         self._check_sharing()
+        self._check_anchor(desc)
         self._check_bytes()
         effective = self._effective_descriptor(desc)
         self._run_frictionless(effective)
@@ -500,6 +501,22 @@ class _Validation:
                 row_id=row.get("id"),
                 row_number=rn,
             )
+
+    # -- topic anchor (section 6.3)
+
+    def _check_anchor(self, desc: dict[str, Any]) -> None:
+        articulated = [name for name in ("inferred_statements", "inferred_claims")
+                       if name in self.resources and "articulation" in self.resources[name].field_names]
+        if not articulated:
+            return
+        attributes = desc["snapshot"].get("corpus_attributes")
+        anchor = next((a.get("value") for a in attributes if isinstance(a, dict) and a.get("name") == "topic_anchor"), None) \
+            if isinstance(attributes, list) else None
+        if not _nonempty_str(anchor):
+            self.add("articulation-without-anchor",
+                     f"{' and '.join(articulated)} declare articulation, which refers to the topic anchor, but "
+                     "snapshot.corpus_attributes has no topic_anchor with a non-empty string value (section 6.3)",
+                     kind="anchor")
 
     # -- sharing (section 4.6)
 

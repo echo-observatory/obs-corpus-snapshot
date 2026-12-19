@@ -9,7 +9,8 @@
     "statement_inference": {"description": "Statements extracted from each document by Karaage; see its release notes for the model per version."},
     "claim_inference": {"description": "Statements by the same reconciled actor grouped when semantically similar and published within 7 days of each other. Aliases reconciled by name clustering and manual review. start_date and end_date are the earliest and latest publication dates of the documents of a claim's statements."},
     "corpus_attributes": [
-      {"name": "country", "value": "CH", "description": "Country of the outlets (ISO 3166-1 alpha-2).", "sharing": "public"}
+      {"name": "country", "value": "CH", "description": "Country of the outlets (ISO 3166-1 alpha-2).", "sharing": "public"},
+      {"name": "topic_anchor", "value": "The discussion is about public transport fares: what riders pay, who decides it, and how the service is funded.", "description": "The centre of the corpus's discussion, which articulation refers to.", "sharing": "public"}
     ],
     "reports": [
       {"path": "reports/statements/index.html", "step": "Infer statements", "mediatype": "text/html",
@@ -48,6 +49,11 @@
           {"name": "outlet", "type": "string", "description": "Name of the publishing outlet.", "sharing": "public"},
           {"name": "language", "type": "string", "description": "BCP 47 language tag of the document.", "sharing": "public"},
           {"name": "main_point", "type": "string", "description": "The document's main point, as identified by the producer's analysis.", "sharing": "restricted"},
+          {"name": "translation_status", "type": "string", "constraints": {"enum": ["translated", "passed-on", "failed"]}, "description": "How translation went; null when the document was not given to translation.", "sharing": "public"},
+          {"name": "original_text", "type": "string", "description": "Source text of a translated document; null otherwise.", "sharing": "restricted"},
+          {"name": "original_title", "type": "string", "description": "Source title of a translated document; null otherwise.", "sharing": "restricted"},
+          {"name": "original_language", "type": "string", "description": "Language of a translated document's source (BCP 47); null otherwise.", "sharing": "public"},
+          {"name": "inference_status", "type": "string", "constraints": {"enum": ["ok", "partial", "failed"]}, "description": "How statement inference went on the document.", "sharing": "public"},
           {"name": "paywalled", "type": "boolean", "description": "Flex: true when the article was behind a paywall at collection time.", "sharing": "public"}
         ],
         "primaryKey": ["id"]
@@ -89,7 +95,8 @@
           {"name": "source_text_length", "type": "integer", "constraints": {"required": true, "minimum": 1}, "description": "Length of the document text at inference time, in code points.", "sharing": "public"},
           {"name": "char_start", "type": "integer", "constraints": {"required": true, "minimum": 0}, "description": "Start of the source excerpt, 0-based, inclusive, in code points.", "sharing": "public"},
           {"name": "char_end", "type": "integer", "constraints": {"required": true, "minimum": 1}, "description": "End of the source excerpt, exclusive, in code points.", "sharing": "public"},
-          {"name": "raw_actor_aliases", "type": "array", "description": "Names given to the speaker by statement inference, before reconciliation (JSON array).", "sharing": "public"}
+          {"name": "raw_actor_aliases", "type": "array", "description": "Names given to the speaker by statement inference, before reconciliation (JSON array).", "sharing": "public"},
+          {"name": "articulation", "type": "string", "constraints": {"enum": ["explicit", "text", "general_knowledge", "unarticulable"]}, "description": "How the statement connects to the topic anchor.", "sharing": "public"}
         ],
         "primaryKey": ["id"],
         "foreignKeys": [{"fields": ["source_document_id"], "reference": {"resource": "source_documents", "fields": ["id"]}}, {"fields": ["claim_id"], "reference": {"resource": "inferred_claims", "fields": ["id"]}}]
@@ -112,7 +119,9 @@
           {"name": "inference_tool", "type": "string", "constraints": {"required": true}, "description": "Name of the claim inference tool.", "sharing": "public"},
           {"name": "inference_version", "type": "string", "constraints": {"required": true}, "description": "Version of the claim inference tool.", "sharing": "public"},
           {"name": "start_date", "type": "date", "description": "First day of the period over which the actor made the claim.", "sharing": "public"},
-          {"name": "end_date", "type": "date", "description": "Last day of the period over which the actor made the claim.", "sharing": "public"}
+          {"name": "end_date", "type": "date", "description": "Last day of the period over which the actor made the claim.", "sharing": "public"},
+          {"name": "articulation", "type": "string", "constraints": {"enum": ["explicit", "connected", "unarticulable"]}, "description": "How the claim connects to the topic anchor, from its statements' articulation.", "sharing": "public"},
+          {"name": "context", "type": "string", "description": "For a connected claim, how it connects to the topic anchor; null otherwise.", "sharing": "public"}
         ],
         "primaryKey": ["id"],
         "foreignKeys": [{"fields": ["actor_id"], "reference": {"resource": "inferred_actors", "fields": ["id"]}}]

@@ -88,21 +88,28 @@ def test_template_invalid(bundle, resource, template):
     assert codes(bundle.validate()) == {"report-link-invalid"}
 
 
-def test_row_link_to_an_absent_file(bundle):
+def links(report, resource):
+    """The stats of the templates linking `resource`: (rows with a value for every placeholder, rows linked)."""
+    return [(l["rows"], l["linked"]) for l in report.stats["report_links"] if l["resource"] == resource]
+
+
+def test_a_row_whose_page_is_absent_has_no_link(bundle):
+    # Not an error: a report need not show every row (section 4.4). The stats count the rows linked.
     (bundle.root / "reports" / "statements" / "doc-002.html").unlink()
     report = bundle.validate()
-    assert codes(report) == {"report-link-invalid"}
-    found = {i.resource: i for i in report.issues() if i.code == "report-link-invalid"}
-    assert found["source_documents"].row_ids == ["doc-002"]
-    assert "reports/statements/doc-002.html" in found["source_documents"].message
-    assert found["inferred_statements"].row_ids == ["st-4", "st-5"]
+    assert codes(report) == set()
+    assert links(report, "source_documents") == [(2, 1)]
+    statements = len(bundle.rows("inferred_statements")) - 1
+    assert links(report, "inferred_statements") == [(statements, statements - 2)]   # st-4 and st-5 are doc-002's
+    assert {"report": STATEMENTS_REPORT, "resource": "source_documents", "template": "reports/statements/{id}.html",
+            "rows": 2, "linked": 1} in report.stats["report_links"]
 
 
-def test_row_links_of_statements_follow_their_document(bundle):
-    (bundle.root / "reports" / "statements" / "doc-001.html").unlink()
-    report = bundle.validate()
-    statements = [i for i in report.issues() if i.code == "report-link-invalid" and i.resource == "inferred_statements"]
-    assert statements and statements[0].row_ids == ["st-1", "st-2", "st-3"]
+def test_a_value_that_breaks_the_path_rules(bundle):
+    bundle.set_cell("inferred_actors", "actor-2", "canonical_name", "..")
+    set_reports(bundle, [entry(), entry(step="Actors", links={"inferred_actors": "reports/{canonical_name}/index.html"})])
+    found = issue(bundle.validate(), "report-link-invalid")
+    assert found.row_ids == ["actor-2"] and ".. segments" in found.message
 
 
 def test_fragments_are_not_checked(bundle):
@@ -118,12 +125,15 @@ def test_values_are_percent_encoded(bundle):
         if row[0] != "actor-2":
             (actors / f"{row[1]}.html").write_text("<p></p>", encoding="utf-8")
     set_reports(bundle, [entry(), entry(step="Actors", links={"inferred_actors": "reports/actors/{canonical_name}.html"})])
-    found = issue(bundle.validate(), "report-link-invalid")
-    assert found.row_ids == ["actor-2"]
-    assert "reports/actors/Rail%20%26%20Co%2FAlpine.html" in found.message  # the href, percent-encoded
+    actors_count = len(bundle.rows("inferred_actors")) - 1
+    # The href is percent-encoded (Rail%20%26%20Co%2FAlpine.html), and leads to the file of the decoded path.
+    (actors / "Rail%20%26%20Co%2FAlpine.html").write_text("<p></p>", encoding="utf-8")   # not that one
+    report = bundle.validate()
+    assert codes(report) == set() and links(report, "inferred_actors") == [(actors_count, actors_count - 1)]
     (actors / "Rail & Co").mkdir()
     (actors / "Rail & Co" / "Alpine.html").write_text("<p></p>", encoding="utf-8")  # the file, decoded
-    assert codes(bundle.validate()) == set()
+    report = bundle.validate()
+    assert codes(report) == set() and links(report, "inferred_actors") == [(actors_count, actors_count)]
 
 
 def test_a_null_value_gives_no_link(bundle):
@@ -131,5 +141,6 @@ def test_a_null_value_gives_no_link(bundle):
     set_reports(bundle, [entry(), entry(step="Titles",
                                         links={"source_documents": "reports/statements/{title}.html"})])
     report = bundle.validate()
-    found = [i for i in report.issues() if i.code == "report-link-invalid"]
-    assert len(found) == 1 and found[0].row_ids == ["doc-001"]  # doc-002, with no title, has no link
+    assert codes(report) == set()
+    # doc-002, with no title, has no link; doc-001's leads to no file, so it has none either.
+    assert links(report, "source_documents") == [(2, 2), (1, 0)]

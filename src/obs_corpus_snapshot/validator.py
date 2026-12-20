@@ -217,6 +217,8 @@ class _Link:
     resource: str
     template: str
     fields: tuple[str, ...]
+    rows: int = 0  # rows with a value for every placeholder
+    linked: int = 0  # those whose link leads to a file of the bundle
 
 
 class _Validation:
@@ -491,16 +493,21 @@ class _Validation:
                 return  # a null value: the row has no link
             values[name] = quote(value, safe="")
         href = PLACEHOLDER_RE.sub(lambda m: values[m.group(1)], link.template)
-        problem = self._report_path_problem(unquote(href.split("#", 1)[0]))
-        if problem:
-            self.add(
-                "report-link-invalid",
-                f"{link.report}, link of {link.resource}: {problem} (found {href!r})",
-                resource=info.name,
-                kind=f"{link.report}|{link.template}|{problem}",
-                row_id=row.get("id"),
-                row_number=rn,
-            )
+        link.rows += 1
+        path = unquote(href.split("#", 1)[0])
+        problem = self._report_path_problem(path, must_exist=False)
+        if not problem:
+            # A link that leads to no file is no link: a report need not show every row (section 4.4).
+            link.linked += self._is_file(path)
+            return
+        self.add(
+            "report-link-invalid",
+            f"{link.report}, link of {link.resource}: {problem} (found {href!r})",
+            resource=info.name,
+            kind=f"{link.report}|{link.template}|{problem}",
+            row_id=row.get("id"),
+            row_number=rn,
+        )
 
     # -- topic anchor (section 6.3)
 
@@ -1377,6 +1384,9 @@ class _Validation:
             "set_aside_statements": self.set_aside,
             "claim_rejected_statements": self.claim_rejected,
             "documents_with_changed_text": len(self.changed_docs),
+            "report_links": [{"report": link.report, "resource": link.resource, "template": link.template,
+                              "rows": link.rows, "linked": link.linked}
+                             for links in self.links.values() for link in links],
         }
         if self.error_limit_reached:
             stats["frictionless_error_limit_reached"] = True

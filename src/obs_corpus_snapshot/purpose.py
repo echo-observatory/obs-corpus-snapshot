@@ -13,27 +13,33 @@ from typing import Any
 from .rules import DEFAULT_PURPOSE, LATEST_SPEC_VERSION, PURPOSES, RULES
 
 
-def _standard_purposes() -> dict[str, dict[str, str]]:
-    """The purpose of each standard field, as the latest version's tables give it (section 5)."""
+def _latest():
     major, minor, _ = (int(x) for x in LATEST_SPEC_VERSION.split("."))
+    return RULES[(major, minor)]
+
+
+def _standard_purposes() -> dict[str, dict[str, str]]:
+    """The purpose of each field the latest version defines (section 5), conventional resources included."""
+    rules = _latest()
     return {name: {f.name: f.purpose for f in spec.fields if f.purpose}
-            for name, spec in RULES[(major, minor)].resources.items()}
+            for name, spec in {**rules.resources, **rules.conventional_resources}.items()}
 
 
 def purpose(descriptor: dict[str, Any]) -> dict[str, dict[str, str]]:
     """The purpose of every field (as resource.field) and every corpus attribute.
 
-    A standard field: its purpose in section 5. Another field: its own ``purpose``, else its resource's, else
-    ``analysis``. A corpus attribute: its ``purpose``, else ``analysis``. A value other than the two counts as absent.
+    A field section 5 defines: its purpose there. Another field: its own ``purpose``, else its resource's (an extra
+    or conventional resource), else ``analysis``. A corpus attribute: its ``purpose``, else ``analysis``. A value other than the two counts as absent.
     """
     standard = _standard_purposes()
+    required = set(_latest().resources)       # these carry no purpose as a whole
     fields: dict[str, str] = {}
     for resource in descriptor.get("resources") or []:
         if not isinstance(resource, dict):
             continue
         name = resource.get("name")
         schema = resource.get("schema") if isinstance(resource.get("schema"), dict) else {}
-        inherited = resource.get("purpose") if name not in standard and resource.get("purpose") in PURPOSES else None
+        inherited = resource.get("purpose") if name not in required and resource.get("purpose") in PURPOSES else None
         for field in schema.get("fields") or []:
             if not (isinstance(field, dict) and isinstance(field.get("name"), str)):
                 continue

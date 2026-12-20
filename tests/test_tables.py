@@ -205,7 +205,7 @@ def test_claim_without_statements(bundle):
          "inference_tool": "example-claimer", "inference_version": "0.3.1"},
     )
     report = bundle.validate()
-    assert codes(report) == {"claim-without-statements"}
+    assert codes(report) == {"claim-without-statements", "claim-map-incomplete"}    # nor is it on the map
     assert issue(report, "claim-without-statements").row_ids == ["claim-5"]
 
 

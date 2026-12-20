@@ -25,6 +25,7 @@ def test_example_is_valid_without_warnings():
         "inferred_actors": 3,
         "inferred_statements": 5,
         "inferred_claims": 4,
+        "claim_map": 4,
     }
 
 
@@ -52,7 +53,7 @@ def test_error_and_warning_tables_match_the_code():
 def test_field_tables_match_the_rules():
     text = spec_text()
     latest = RULES[tuple(int(x) for x in LATEST_SPEC_VERSION.split(".")[:2])]
-    for resource in latest.resources.values():
+    for resource in [*latest.resources.values(), *latest.conventional_resources.values()]:
         section = re.search(rf"### 5\.\d [^\n]*\(`{resource.name}`\)\n(.*?)\n### ", text + "\n### ", re.S).group(1)
         rows = re.findall(r"^\| `([a-z_]+)` \| ([^|]+) \| (required|conventional) \| (yes|no) \| (analysis|method) \|",
                           section, re.M)

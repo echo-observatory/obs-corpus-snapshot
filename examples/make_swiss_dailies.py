@@ -172,6 +172,11 @@ def main() -> None:
         claim_rows.append([row[k] for k in header("inferred_claims")])
     write_table("inferred_claims", header("inferred_claims"), claim_rows)
 
+    # Revision 2: a map of the claims: one cluster (fares should fall), and one claim as noise.
+    map_rows = {"claim-1": (-1.2, 0.8, 0), "claim-2": (-0.4, -0.2, 0), "claim-3": (-1.0, 1.1, 0), "claim-4": (1.3, -0.9, -1)}
+    write_table("claim_map", header("claim_map"),
+                [[cid, x, y, 0.25, cluster] for cid, (x, y, cluster) in map_rows.items()])
+
     write_reports()
 
 

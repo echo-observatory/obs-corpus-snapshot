@@ -142,7 +142,7 @@ The `snapshot` object MUST NOT carry properties other than those of the table ab
 
 Each resource MUST declare `name`, `"type": "table"`, `path`, `"format": "csv"`, `"mediatype": "text/csv"`, `"encoding": "utf-8"` and an inline `schema`, and MUST NOT declare a `dialect` (section 3.2).
 
-The schema of each standard resource MUST declare the primary key and foreign keys given in section 5. frictionless-py checks uniqueness and references only for the keys a schema declares, so without them duplicate ids and dangling references would go unnoticed. Further foreign keys MAY be declared on flex fields (section 6.4).
+The schema of each standard resource, and of each conventional resource the bundle carries, MUST declare the primary key and foreign keys given in section 5. frictionless-py checks uniqueness and references only for the keys a schema declares, so without them duplicate ids and dangling references would go unnoticed. Further foreign keys MAY be declared on flex fields (section 6.4).
 
 Each field in a schema MUST declare `name`, `type` and a non-empty `description`. It SHOULD declare a `sharing` label (section 4.6), and MAY declare a `purpose` (section 4.7). It MAY declare `title`, `format`, `constraints`, `example` and other Table Schema field properties, except the representation options forbidden by section 3.2. Appendix A shows a complete descriptor.
 
@@ -275,6 +275,7 @@ Anything unlabelled counts as `restricted`, and the validator warns about it (`s
 | Claims' `text`, `text_short` and `context` | the label of the statements they come from, unless claim inference checks them, or makes them, distant from the source's wording | Depends on the process. The three complement each other, so one rule covers them. |
 | Offsets, `source_text_length`, `raw_actor_aliases`, `inference_*`, actors | public | Positions, names and provenance. |
 | `translation_status`, `inference_status`, `original_language`, `articulation`, `topic_anchor` | public | Statuses and categories. |
+| `claim_map` | public | Positions, dot sizes and cluster numbers hold no text. |
 | `reports/` | restricted | Reports quote full documents. |
 
 When the source text is public, everything can be public, statements and claims included, whatever the process: unparaphrased statements, or claims written with paraphrasing off, for instance.
@@ -303,7 +304,7 @@ Anything without one is `analysis`, so a producer marks only what is there for t
 
 ## 5. Resources
 
-A snapshot has exactly four required resources. Each is stored in a fixed file named after the resource, `data/<resource name>.csv`:
+A snapshot has exactly four required resources, and MAY carry the conventional resources of section 5.5. Each is stored in a fixed file named after the resource, `data/<resource name>.csv`:
 
 | Resource name | File | One row per |
 | --- | --- | --- |
@@ -311,6 +312,7 @@ A snapshot has exactly four required resources. Each is stored in a fixed file n
 | `inferred_actors` | `data/inferred_actors.csv` | inferred actor |
 | `inferred_statements` | `data/inferred_statements.csv` | inferred statement |
 | `inferred_claims` | `data/inferred_claims.csv` | inferred claim |
+| `claim_map` (conventional) | `data/claim_map.csv` | inferred claim on the map |
 
 Foreign keys and descriptor entries use the resource names. In the field tables below, **Status** *required* means the column MUST be present; *conventional* means the column MAY be present and, if it is, MUST have this name, type and meaning. **Null** says whether a cell may be empty. **Purpose** is the field's purpose (section 4.7). Constraints named in a description (minimum, `enum`) are part of the field's definition (section 6.1). Every table may also carry flex fields (section 6).
 
@@ -393,6 +395,20 @@ A claim's statements are the rows of `inferred_statements` whose `claim_id` equa
 
 `start_date` and `end_date` MUST be declared together or not at all. How they are determined is up to claim inference and is described in `snapshot.claim_inference.description` (section 4.2).
 
+### 5.5 Conventional resources: claim map (`claim_map`)
+
+A **conventional resource** is optional: a bundle MAY carry it. When it does, it MUST carry its name, be stored at `data/<resource name>.csv`, and declare the fields, types, constraints and keys given here, as a standard resource does (section 6.1). In its table, *required* means the column MUST be present when the resource is. Further columns are flex fields (section 6.2). It MAY carry `sharing` (section 4.6) and `purpose` (section 4.7) as a whole, like an extra resource: they apply to the fields that carry none and that this section doesn't define.
+
+`claim_map` places the inferred claims on a two-dimensional map and groups them in clusters, one row per claim. Primary key: `claim_id`. Foreign key: `claim_id` → `inferred_claims.id`. A map SHOULD cover every claim (warning `claim-map-incomplete`). How the map was made (embedding, layout, clustering) is recorded by the revision that wrote it (section 4.5): the specification prescribes no method.
+
+| Field | Type | Status | Null | Purpose | Description |
+| --- | --- | --- | --- | --- | --- |
+| `claim_id` | string | required | no | method | The claim. |
+| `x` | number | required | no | analysis | Horizontal position of the claim on the map, in map units, which have no physical unit. |
+| `y` | number | required | no | analysis | Vertical position of the claim on the map, in map units, pointing up. |
+| `radius` | number | required | no | method | Radius of the claim's dot, in map units. Above 0: the validator checks it, and the field declares no constraint for it (frictionless-py doesn't accept `exclusiveMinimum` in every version of section 9.4). |
+| `cluster` | integer | required | no | analysis | The claim's cluster. Minimum −1: −1 for noise, a claim in no cluster. Clusters SHOULD be numbered from 0, the largest, by decreasing size. |
+
 ## 6. Field categories and documentation
 
 Every field is either standard (defined by this specification) or flex (defined by the producer), and every field of either kind MUST be documented in the descriptor with a type and a non-empty description.
@@ -400,7 +416,7 @@ Every field is either standard (defined by this specification) or flex (defined 
 ### 6.1 Standard fields
 
 - Required fields MUST be declared with the name, type, format and constraints of section 5: `"constraints": {"required": true}` on every non-null field, the listed minimums and `enum` with the listed values, the timestamp format of section 3.3 on `datetime` fields, and `"format": "uri"` on `url`.
-- Conventional fields, when present, MUST be declared the same way. A producer that records one of these things MUST use the conventional name rather than a flex field.
+- Conventional fields, and the fields of a conventional resource (section 5.5), when present, MUST be declared the same way. A producer that records one of these things MUST use the conventional name rather than a flex field.
 - A standard field MAY declare further constraints, which can only make the bundle stricter: for instance `required` on a conventional field the producer always fills, or an `enum` on `source_documents.type`. It MUST NOT drop or change a constraint of section 5.
 - Descriptions of standard fields MAY be reworded, but SHOULD be copied from Appendix A.
 
@@ -415,7 +431,7 @@ A flex field is any further column the producer finds useful, e.g. `paywalled` o
 - It cannot collide with a standard field: field names are unique within a schema, so a column bearing a standard name *is* that standard field and is checked as such.
 - Consumers MUST NOT fail on flex fields they do not know. A consumer that depends on a particular flex field agrees on it with the producer outside this specification and SHOULD check that the field is present.
 
-Standard names, of fields, resources and `snapshot` properties alike, are those of the bundle's declared `spec_version`. If a later minor version adds a conventional field `x`, a column `x` in an older bundle is still a flex field and keeps its documented meaning; likewise, an extra resource in an older bundle keeps its meaning if a later version gives its name to a standard resource (section 8).
+Standard names, of fields, resources and `snapshot` properties alike, are those of the bundle's declared `spec_version`. If a later minor version adds a conventional field `x`, a column `x` in an older bundle is still a flex field and keeps its documented meaning; likewise, an extra resource in an older bundle keeps its meaning if a later version gives its name to a standard or conventional resource (section 8).
 
 ### 6.3 Corpus-level flex attributes
 
@@ -429,7 +445,7 @@ One attribute is conventional: when present, it MUST have this name and meaning.
 
 ### 6.4 Extra resources
 
-A bundle MAY contain further tabular resources, for instance an `outlets` table. Each MUST follow the rules of sections 3 and 4.3, carry a name other than the four standard ones, and be stored at `data/<resource name>.csv`, like the standard tables. Every field of an extra resource is documented like a flex field (section 6.2), and its schema SHOULD declare a primary key. An extra resource MAY declare a `sharing` label (section 4.6) and a `purpose` (section 4.7) for its fields as a whole. A flex field of a standard table MAY reference an extra resource through a foreign key (e.g. `source_documents.outlet_id` → `outlets.id`). Consumers MUST ignore extra resources they do not know.
+A bundle MAY contain further tabular resources, for instance an `outlets` table. Each MUST follow the rules of sections 3 and 4.3, carry a name other than those of section 5 (a resource named after a conventional resource is that resource, and is checked as such), and be stored at `data/<resource name>.csv`, like the standard tables. Every field of an extra resource is documented like a flex field (section 6.2), and its schema SHOULD declare a primary key. An extra resource MAY declare a `sharing` label (section 4.6) and a `purpose` (section 4.7) for its fields as a whole. A flex field of a standard table MAY reference an extra resource through a foreign key (e.g. `source_documents.outlet_id` → `outlets.id`). Consumers MUST ignore extra resources they do not know.
 
 ## 7. Validation
 
@@ -447,9 +463,9 @@ Each problem is reported once, under one code: a problem that frictionless alrea
 | `spec-version-unsupported` | `snapshot.spec_version` is missing, is not `MAJOR.MINOR.PATCH`, or has a major version the validator does not support. | custom |
 | `descriptor-property-invalid` | A property of section 4.1 or 4.2 breaks its rule: the `$schema` value, the `name` pattern, the `created` format, a missing `snapshot.producer.name` or `snapshot.producer.version`, a `corpus_attributes` entry that is incomplete, badly named or duplicated, or whose `purpose` is neither `analysis` nor `method`, or a `snapshot` property that the declared version does not define. | custom |
 | `resource-missing` | One of the four standard resources is not declared, is declared with another path, or its file is absent. | custom |
-| `resource-definition-invalid` | A resource breaks section 4.3 (another `type`, `format`, `mediatype` or `encoding`, a schema that is not inline, a `dialect`, a schema-level `missingValues` or `fieldsMatch`, a malformed foreign key or one that references an undeclared resource), or an extra resource breaks section 6.4 (a standard name, a path other than `data/<resource name>.csv`), or a resource's `purpose` breaks section 4.7 (on a standard resource, or neither `analysis` nor `method`). | custom |
-| `key-definition-mismatch` | A standard resource does not declare the primary key or a foreign key of section 5, or declares it differently. | custom |
-| `field-missing` | A required field of section 5 is not declared, or only one of `start_date` and `end_date` is. | custom |
+| `resource-definition-invalid` | A resource breaks section 4.3 (another `type`, `format`, `mediatype` or `encoding`, a schema that is not inline, a `dialect`, a schema-level `missingValues` or `fieldsMatch`, a malformed foreign key or one that references an undeclared resource), or an extra or conventional resource breaks section 6.4 or 5.5 (a standard name, a path other than `data/<resource name>.csv`, a file absent), or a resource's `purpose` breaks section 4.7 (on a standard resource, or neither `analysis` nor `method`). | custom |
+| `key-definition-mismatch` | A standard resource, or a conventional resource the bundle carries, does not declare the primary key or a foreign key of section 5, or declares it differently. | custom |
+| `field-missing` | A required field of section 5 is not declared (in a conventional resource, when the resource is present), or only one of `start_date` and `end_date` is. | custom |
 | `field-definition-mismatch` | A standard field is declared with another type or format than section 5, drops or changes one of its constraints (section 6.1), or declares another `purpose` than section 5. | custom |
 | `field-definition-invalid` | A flex field declares no type or an unknown one, a field declares a representation option forbidden by section 3.2, a flex `datetime` or `date` field declares another format than section 3.3, or a field's `purpose` is neither `analysis` nor `method`. | custom |
 | `field-undocumented` | A field, standard or flex, has no non-empty `description`. | custom |
@@ -487,6 +503,7 @@ Each problem is reported once, under one code: a problem that frictionless alrea
 | `recommended-property-missing` | `title`, `snapshot.statement_inference.description` or `snapshot.claim_inference.description` is missing. |
 | `layer-stale` | A revision is stale (section 4.5): a later revision writes an item that overlaps one it read, and neither that revision nor a later one writes again everything it wrote. The message names both revisions. |
 | `sharing-undeclared` | A field, a corpus attribute or a file has no `sharing` label, and counts as `restricted` (section 4.6). Reported once per resource, once for the attributes and once for the files, with the names. |
+| `claim-map-incomplete` | Some claims have no row in `claim_map` (section 5.5). Reported once, with their count. |
 | `spec-version-newer-minor` | The bundle declares a minor version newer than the validator knows. The validator then treats fields it does not know as flex fields and resources it does not know as extra resources, and ignores `snapshot` properties it does not know. |
 
 Other SHOULD rules of this specification, such as the spelling of new `source_documents.type` values or copying descriptions from Appendix A, are not checked.
@@ -589,7 +606,7 @@ Topics deliberately left out of this version:
 
 ## Appendix A. Example descriptor
 
-A complete `datapackage.json` for a bundle that carries every standard field, two flex fields (`paywalled`, and `inference_profile`, whose `purpose` is `method`), two corpus attributes (one of them the conventional `topic_anchor`), one report and one revision, with a sharing label on everything, with `published_at` declared at day precision. It validates with frictionless-py 5.19 to 5.21, and is the descriptor of the example bundle `examples/swiss-dailies/` in the specification's repository. Producers can start from it and delete the conventional fields they do not use.
+A complete `datapackage.json` for a bundle that carries every standard field, two flex fields (`paywalled`, and `inference_profile`, whose `purpose` is `method`), two corpus attributes (one of them the conventional `topic_anchor`), one report, the conventional resource `claim_map`, and two revisions (a hand edit, then the map), with a sharing label on everything, with `published_at` declared at day precision. It validates with frictionless-py 5.19 to 5.21, and is the descriptor of the example bundle `examples/swiss-dailies/` in the specification's repository. Producers can start from it and delete the conventional fields they do not use.
 
 ```json
 {
@@ -615,7 +632,10 @@ A complete `datapackage.json` for a bundle that carries every standard field, tw
     "revisions": [
       {"revision": 1, "at": "2026-10-30T08:15:00Z", "tool": {"name": "manual"},
        "description": "Renamed actor-3, given as Die regionalen Verkehrsbetriebe, to its English name.",
-       "reads": [], "writes": ["inferred_actors.canonical_name"]}
+       "reads": [], "writes": ["inferred_actors.canonical_name"]},
+      {"revision": 2, "at": "2026-10-31T09:00:00Z", "tool": {"name": "claim-mapper", "version": "1.0.0"},
+       "description": "Added claim_map: where each claim sits on a map of the claims' texts, and its cluster.",
+       "reads": ["inferred_claims.id", "inferred_claims.text"], "writes": ["claim_map"]}
     ],
     "files": [
       {"path": "reports/", "sharing": "restricted"}
@@ -724,6 +744,26 @@ A complete `datapackage.json` for a bundle that carries every standard field, tw
         "primaryKey": ["id"],
         "foreignKeys": [{"fields": ["actor_id"], "reference": {"resource": "inferred_actors", "fields": ["id"]}}]
       }
+    },
+    {
+      "name": "claim_map",
+      "type": "table",
+      "path": "data/claim_map.csv",
+      "format": "csv",
+      "mediatype": "text/csv",
+      "encoding": "utf-8",
+      "sharing": "public",
+      "schema": {
+        "fields": [
+          {"name": "claim_id", "type": "string", "constraints": {"required": true}, "description": "The claim."},
+          {"name": "x", "type": "number", "constraints": {"required": true}, "description": "Horizontal position on the map, in map units."},
+          {"name": "y", "type": "number", "constraints": {"required": true}, "description": "Vertical position on the map, in map units, pointing up."},
+          {"name": "radius", "type": "number", "constraints": {"required": true}, "description": "Radius of the claim's dot, in map units, above 0."},
+          {"name": "cluster", "type": "integer", "constraints": {"required": true, "minimum": -1}, "description": "The claim's cluster, 0 for the largest; -1 for noise."}
+        ],
+        "primaryKey": ["claim_id"],
+        "foreignKeys": [{"fields": ["claim_id"], "reference": {"resource": "inferred_claims", "fields": ["id"]}}]
+      }
     }
   ]
 }
@@ -735,4 +775,4 @@ A complete `datapackage.json` for a bundle that carries every standard field, tw
 | --- | --- | --- |
 | 1.0.0 | 29 October 2026 | First release. |
 | 2.0.0 | 20 December 2026 | Reports: `reports/` replaces `monitoring/`, with `reports/index.html` as the page to open first; `snapshot.reports` lists the reports, with link templates from the rows of each resource to the pages that show them (section 4.4). `source_documents.monitoring_report_path` and the error `monitoring-report-invalid` are removed; the errors `report-invalid` and `report-link-invalid` are added. The short version moves from statements to claims: `inferred_statements.text_short` is removed, and `inferred_claims.text_short` added (conventional). Revisions: `snapshot.revisions` records the changes made to a bundle after its creation, with the error `revision-invalid`, the warning `layer-stale`, and the file name `<slug>_<created>_r<N>.zip` (section 4.5). Sharing: every field, corpus attribute and file is labelled `public` or `restricted` (field property and attribute key `sharing`, `snapshot.files`), anything unlabelled counting as `restricted`, with the error `sharing-invalid`, the warning `sharing-undeclared` and the helper `sharing()` (section 4.6). Claim status: `inferred_statements.claim_status` (required) says whether a statement is in a claim, was set aside, or belongs to a rejected claim, with the error `claim-status-invalid` and the warning `statement-claim-rejected`; `statement-set-aside` counts only statements set aside (section 2, rule 3). Defined fields: the conventional fields `translation_status`, `original_text`, `original_title`, `original_language` and `inference_status` of documents, `articulation` of statements and claims, `context` of claims, and the conventional corpus attribute `topic_anchor`, with the error `articulation-without-anchor` (sections 5 and 6.3). |
-| 2.1.0 | draft | Sharing guidance (section 4.6): titles SHOULD be public; claims are public when claim inference checks or makes them distant from the source's wording, not from their statements'; `text_short` and `context` follow the claim's `text`; with a public source, everything can be public whatever the process. The pandas example of section 9.2 checks for major version 2. Source documents: the conventional fields `author`, `author_source` and `license` (section 5.1). Purpose: the property `purpose`, `analysis` or `method`, on fields, extra resources and corpus attributes, with each standard field's purpose in section 5 (section 4.7), and the helper `purpose()`. |
+| 2.1.0 | draft | Sharing guidance (section 4.6): titles SHOULD be public; claims are public when claim inference checks or makes them distant from the source's wording, not from their statements'; `text_short` and `context` follow the claim's `text`; with a public source, everything can be public whatever the process. The pandas example of section 9.2 checks for major version 2. Source documents: the conventional fields `author`, `author_source` and `license` (section 5.1). Purpose: the property `purpose`, `analysis` or `method`, on fields, extra resources and corpus attributes, with each standard field's purpose in section 5 (section 4.7), and the helper `purpose()`. Conventional resources: optional resources defined when present, the first being `claim_map`, positions and clusters of the claims on a map (section 5.5), with the warning `claim-map-incomplete`. |

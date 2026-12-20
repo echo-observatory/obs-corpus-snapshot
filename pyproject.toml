@@ -28,7 +28,7 @@ path = "src/obs_corpus_snapshot/__init__.py"
 packages = ["src/obs_corpus_snapshot"]
 
 [tool.hatch.build.targets.sdist]
-include = ["src", "tests", "examples", "snapshot-specification-2.0.md", "README.md"]
+include = ["src", "tests", "examples", "snapshot-specification-2.1.md", "README.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -150,6 +150,20 @@ def _with_purposes(resource: ResourceSpec) -> ResourceSpec:
 
 SOURCE_DOCUMENTS_2_1 = _with_purposes(_SOURCE_DOCUMENTS_2_1)
 
+#: A conventional resource (section 5.5, from 2.1): optional, and defined when present.
+CLAIM_MAP = ResourceSpec(
+    "claim_map",
+    (
+        _req("claim_id", "string", purpose="method"),
+        _req("x", "number", purpose="analysis"),
+        _req("y", "number", purpose="analysis"),
+        _req("radius", "number", purpose="method"),  # above 0: a custom check (section 5.5)
+        _req("cluster", "integer", minimum=-1, purpose="analysis"),
+    ),
+    primary_key=("claim_id",),
+    foreign_keys=(ForeignKeySpec("claim_id", "inferred_claims"),),
+)
+
 INFERRED_ACTORS = ResourceSpec(
     "inferred_actors",
     (
@@ -213,6 +227,8 @@ class Rules:
     paired_fields: tuple[tuple[str, str, str], ...] = ()
     #: Whether the version defines the property purpose (section 4.7).
     purpose: bool = False
+    #: Optional resources the version defines: when present, they follow their definition (section 5.5).
+    conventional_resources: dict[str, ResourceSpec] = field(default_factory=dict)
 
     @property
     def version(self) -> str:
@@ -243,6 +259,7 @@ RULES_2_1 = Rules(
     snapshot_properties=RULES_2_0.snapshot_properties,
     paired_fields=RULES_2_0.paired_fields,
     purpose=True,
+    conventional_resources={"claim_map": CLAIM_MAP},
 )
 
 #: Known rule sets, by (major, minor). Major version 1 is checked by release 1.0.0 of the validator.
@@ -318,6 +335,7 @@ CODES: dict[str, Code] = {
         Code("recommended-property-missing", "warning", "title or an inference description is missing."),
         Code("layer-stale", "warning", "A later revision changed what a revision read, and nothing wrote that revision's output again."),
         Code("sharing-undeclared", "warning", "A field, a corpus attribute or a file has no sharing label, and counts as restricted."),
+        Code("claim-map-incomplete", "warning", "Some claims have no row in claim_map."),
         Code("spec-version-newer-minor", "warning", "The bundle declares a minor version newer than the validator knows."),
     )
 }

@@ -21,7 +21,10 @@
     "revisions": [
       {"revision": 1, "at": "2026-10-30T08:15:00Z", "tool": {"name": "manual"},
        "description": "Renamed actor-3, given as Die regionalen Verkehrsbetriebe, to its English name.",
-       "reads": [], "writes": ["inferred_actors.canonical_name"]}
+       "reads": [], "writes": ["inferred_actors.canonical_name"]},
+      {"revision": 2, "at": "2026-10-31T09:00:00Z", "tool": {"name": "claim-mapper", "version": "1.0.0"},
+       "description": "Added claim_map: where each claim sits on a map of the claims' texts, and its cluster.",
+       "reads": ["inferred_claims.id", "inferred_claims.text"], "writes": ["claim_map"]}
     ],
     "files": [
       {"path": "reports/", "sharing": "restricted"}
@@ -129,6 +132,26 @@
         ],
         "primaryKey": ["id"],
         "foreignKeys": [{"fields": ["actor_id"], "reference": {"resource": "inferred_actors", "fields": ["id"]}}]
+      }
+    },
+    {
+      "name": "claim_map",
+      "type": "table",
+      "path": "data/claim_map.csv",
+      "format": "csv",
+      "mediatype": "text/csv",
+      "encoding": "utf-8",
+      "sharing": "public",
+      "schema": {
+        "fields": [
+          {"name": "claim_id", "type": "string", "constraints": {"required": true}, "description": "The claim."},
+          {"name": "x", "type": "number", "constraints": {"required": true}, "description": "Horizontal position on the map, in map units."},
+          {"name": "y", "type": "number", "constraints": {"required": true}, "description": "Vertical position on the map, in map units, pointing up."},
+          {"name": "radius", "type": "number", "constraints": {"required": true}, "description": "Radius of the claim's dot, in map units, above 0."},
+          {"name": "cluster", "type": "integer", "constraints": {"required": true, "minimum": -1}, "description": "The claim's cluster, 0 for the largest; -1 for noise."}
+        ],
+        "primaryKey": ["claim_id"],
+        "foreignKeys": [{"fields": ["claim_id"], "reference": {"resource": "inferred_claims", "fields": ["id"]}}]
       }
     }
   ]

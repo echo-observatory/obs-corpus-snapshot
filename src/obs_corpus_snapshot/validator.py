@@ -190,6 +190,7 @@ class _ResourceInfo:
     name: str
     raw: dict[str, Any]
     spec: ResourceSpec | None  # None for an extra resource
+    conventional: bool = False  # an optional resource the version defines (section 5.5)
     file_ok: bool = False  # declared at the expected path, and the file exists and is not empty
     fields: list[dict[str, Any]] | None = None  # declared fields, when well-formed
     foreign_keys: list[_ForeignKey] = field(default_factory=list)  # well-formed declared foreign keys
@@ -202,6 +203,16 @@ class _ResourceInfo:
     @property
     def path(self) -> str:
         return f"data/{self.name}.csv"
+
+    @property
+    def standard(self) -> bool:
+        """One of the required resources of section 5."""
+        return self.spec is not None and not self.conventional
+
+    @property
+    def key(self) -> str:
+        """The field that identifies a row in issues: the primary key of section 5, else id."""
+        return self.spec.primary_key[0] if self.spec else "id"
 
     def standard_field(self, name: str) -> FieldSpec | None:
         return self.spec.field(name) if self.spec else None
@@ -245,6 +256,7 @@ class _Validation:
         self.actor_rows: dict[str, int] = {}
         self.actor_names: dict[str, str] = {}
         self.claim_rows: dict[str, int] = {}
+        self.mapped_claims: set[str] = set()  # claim_id of each row of claim_map
         self.claimed_actors: set[str] = set()
         self.referenced_claims: set[str] = set()
         self.set_aside = 0
@@ -508,7 +520,7 @@ class _Validation:
             f"{link.report}, link of {link.resource}: {problem} (found {href!r})",
             resource=info.name,
             kind=f"{link.report}|{link.template}|{problem}",
-            row_id=row.get("id"),
+            row_id=row.get(info.key),
             row_number=rn,
         )
 
@@ -668,7 +680,8 @@ class _Validation:
             if name in self.resources:
                 self.add("resource-definition-invalid", f"resource name {_show(name)} is used twice", resource=name, kind="duplicate")
                 continue
-            info = _ResourceInfo(name, raw, self.rules.resources.get(name))
+            conventional = self.rules.conventional_resources.get(name)
+            info = _ResourceInfo(name, raw, self.rules.resources.get(name) or conventional, conventional=conventional is not None)
             self.resources[name] = info
             self._check_resource(info)
         for spec in self.rules.resources.values():
@@ -687,13 +700,13 @@ class _Validation:
         if "dialect" in raw:
             self.add(bad, 'resources declare no "dialect"; the CSV dialect is fixed by section 3.2', resource=name, kind="dialect")
         if "sharing" in raw:
-            if info.spec:
+            if info.standard:
                 self.add("sharing-invalid", "a standard resource carries no sharing label; its fields are labelled one by one",
                          resource=name, kind="standard")
             elif raw["sharing"] not in LABELS:
                 self.add("sharing-invalid", f"sharing must be public or restricted, not {_show(raw['sharing'])}", resource=name, kind="value")
         if self.rules is not None and self.rules.purpose and "purpose" in raw:
-            if info.spec:
+            if info.standard:
                 self.add(bad, "a standard resource carries no purpose; its fields have theirs in section 5", resource=name, kind="purpose")
             elif raw["purpose"] not in PURPOSES:
                 self.add(bad, f"purpose must be analysis or method, not {_show(raw['purpose'])}", resource=name, kind="purpose")
@@ -701,10 +714,10 @@ class _Validation:
         # Path and file.
         path = raw.get("path")
         if path != info.path:
-            code = "resource-missing" if info.spec else bad
+            code = "resource-missing" if info.standard else bad
             self.add(code, f"must be stored at {info.path}, not declared with path {_show(path)}", resource=name, kind="path")
         elif not (self.root / path).is_file():
-            code = "resource-missing" if info.spec else bad
+            code = "resource-missing" if info.standard else bad
             self.add(code, f"the file {path} is absent from the bundle", resource=name, kind="path")
         else:
             info.file_ok = True
@@ -740,7 +753,7 @@ class _Validation:
                 self.add("field-definition-invalid", f'fields declare no "{option}" (section 3.2)', kind=option, **loc)
         if "sharing" in f and f["sharing"] not in LABELS:
             self.add("sharing-invalid", f"sharing must be public or restricted, not {_show(f['sharing'])}", kind="value", **loc)
-        elif field_label(info.raw, f, standard=info.spec is not None) is None:
+        elif field_label(info.raw, f, standard=info.standard) is None:
             self.unlabelled_fields.setdefault(resource, []).append(name)
         if self.rules is not None and self.rules.purpose and "purpose" in f and f["purpose"] not in PURPOSES:
             self.add("field-definition-invalid", f"purpose must be analysis or method, not {_show(f['purpose'])}", kind="purpose", **loc)
@@ -787,6 +800,7 @@ class _Validation:
             value = constraints.get("minimum")
             if isinstance(value, bool) or value != spec.minimum:
                 self.add(mismatch, f'the field must declare the constraint "minimum": {spec.minimum}', kind="minimum", **loc)
+
         if spec.enum is not None:
             value = constraints.get("enum")
             if not (isinstance(value, list) and len(value) == len(spec.enum) and set(value) == set(spec.enum)):
@@ -1084,7 +1098,7 @@ class _Validation:
             name = task.name
             info = self.resources.get(name)
             names = info.field_names if info else []
-            id_index = names.index("id") if "id" in names else None
+            id_index = names.index(info.key) if info.key in names else None
             blank_rows = {e.row_number for e in task.errors if e.type == "blank-row"}
             missing = {(e.row_number, e.field_name) for e in task.errors if e.type == "missing-cell"}
 
@@ -1197,6 +1211,7 @@ class _Validation:
             "inferred_actors": self._actor_row,
             "inferred_claims": self._claim_row,
             "inferred_statements": self._statement_row,
+            "claim_map": self._claim_map_row,
         }
         order = [n for n in handlers if n in usable] + [n for n in usable if n not in handlers]
         for name in order:
@@ -1238,7 +1253,7 @@ class _Validation:
                 message = f"booleans are written true or false (found {value!r})"
             else:
                 continue
-            self.add("cell-invalid", message, resource=info.name, field=fname, kind=f"form-{ftype}", row_id=row.get("id"), row_number=rn)
+            self.add("cell-invalid", message, resource=info.name, field=fname, kind=f"form-{ftype}", row_id=row.get(info.key), row_number=rn)
 
     def _document_row(self, info: _ResourceInfo, rn: int, row: dict[str, str | None]) -> None:
         doc_id = row.get("id")
@@ -1279,6 +1294,15 @@ class _Validation:
                     row_id=actor_id,
                     row_number=rn,
                 )
+
+    def _claim_map_row(self, info: _ResourceInfo, rn: int, row: dict[str, str | None]) -> None:
+        if row.get("claim_id") is not None:
+            self.mapped_claims.add(row["claim_id"])
+        # Above 0, checked here: frictionless-py doesn't take exclusiveMinimum in every version section 9.4 allows.
+        radius = self._ok(info, rn, row, "radius")
+        if radius is not None and float(radius) <= 0:
+            self.add("cell-invalid", f"radius must be above 0, not {radius}", resource=info.name, field="radius",
+                     kind="radius", row_id=row.get(info.key), row_number=rn)
 
     def _claim_row(self, info: _ResourceInfo, rn: int, row: dict[str, str | None]) -> None:
         claim_id = row.get("id")
@@ -1381,6 +1405,12 @@ class _Validation:
                         row_id=actor_id,
                         row_number=rn,
                     )
+        claim_map = usable.get("claim_map")
+        if claim_map is not None and claim_map.conventional and {"inferred_claims", "claim_map"} <= read:
+            unmapped = [(c, rn) for c, rn in self.claim_rows.items() if c not in self.mapped_claims]
+            for claim_id, rn in unmapped:
+                self.add("claim-map-incomplete", "the claim has no row in claim_map; a map covers every claim",
+                         resource="inferred_claims", row_id=claim_id, row_number=rn)
         documents = usable.get("source_documents")
         if documents is not None and "published_at" not in documents.types:
             self.add("published-at-missing", "source_documents has no published_at column", resource="source_documents", field="published_at", kind="column")

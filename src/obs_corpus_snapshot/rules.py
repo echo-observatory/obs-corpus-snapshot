@@ -9,7 +9,7 @@ checks themselves.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 DATA_PACKAGE_PROFILE = "https://datapackage.org/profiles/2.0/datapackage.json"
 
@@ -44,6 +44,7 @@ class FieldSpec:
     format: str | None = None  # for non-temporal types; temporal formats follow the type
     minimum: int | None = None
     enum: tuple[str, ...] | None = None
+    purpose: str | None = None  # section 4.7, from 2.1; None where the version defines none
 
     def expected_format(self, declared_type: str | None) -> str | None:
         """Format the field must declare, given its declared type (None = no format)."""
@@ -78,6 +79,10 @@ class ResourceSpec:
                 return f
         return None
 
+
+#: The values of the property purpose (section 4.7, from 2.1), and the one that applies when it is absent.
+PURPOSES = ("analysis", "method")
+DEFAULT_PURPOSE = "analysis"
 
 #: The values of inferred_statements.claim_status (section 5.3).
 CLAIM_STATUSES = ("claimed", "set-aside", "claim-rejected")
@@ -115,7 +120,7 @@ SOURCE_DOCUMENTS = ResourceSpec(
 )
 
 #: 2.1 adds the author, how it was found, and the licence (section 5.1).
-SOURCE_DOCUMENTS_2_1 = ResourceSpec(
+_SOURCE_DOCUMENTS_2_1 = ResourceSpec(
     "source_documents",
     tuple(
         f2
@@ -124,6 +129,26 @@ SOURCE_DOCUMENTS_2_1 = ResourceSpec(
                    if f.name == "outlet" else (f,))
     ),
 )
+
+#: 2.1 gives each standard field its purpose (section 4.7): these are there to retrace the method, the others are
+#: elements to analyse.
+METHOD_FIELDS_2_1 = {
+    "source_documents": {"id", "origin_system", "origin_id", "updated_at", "translation_status", "inference_status",
+                         "author_source"},
+    "inferred_actors": {"id"},
+    "inferred_statements": {"id", "source_document_id", "claim_id", "claim_status", "inferred_at", "inference_tool",
+                            "inference_version", "source_text_length", "char_start", "char_end", "raw_actor_aliases"},
+    "inferred_claims": {"id", "actor_id", "inferred_at", "inference_tool", "inference_version"},
+}
+
+
+def _with_purposes(resource: ResourceSpec) -> ResourceSpec:
+    method = METHOD_FIELDS_2_1[resource.name]
+    return replace(resource, fields=tuple(replace(f, purpose="method" if f.name in method else "analysis")
+                                          for f in resource.fields))
+
+
+SOURCE_DOCUMENTS_2_1 = _with_purposes(_SOURCE_DOCUMENTS_2_1)
 
 INFERRED_ACTORS = ResourceSpec(
     "inferred_actors",
@@ -186,6 +211,8 @@ class Rules:
     snapshot_properties: frozenset[str]
     #: Conventional fields that must be declared together: (resource, field, field).
     paired_fields: tuple[tuple[str, str, str], ...] = ()
+    #: Whether the version defines the property purpose (section 4.7).
+    purpose: bool = False
 
     @property
     def version(self) -> str:
@@ -210,10 +237,12 @@ RULES_2_1 = Rules(
     minor=1,
     resources={
         r.name: r
-        for r in (SOURCE_DOCUMENTS_2_1, INFERRED_ACTORS, INFERRED_STATEMENTS, INFERRED_CLAIMS)
+        for r in (SOURCE_DOCUMENTS_2_1, *(_with_purposes(r) for r in (INFERRED_ACTORS, INFERRED_STATEMENTS,
+                                                                       INFERRED_CLAIMS)))
     },
     snapshot_properties=RULES_2_0.snapshot_properties,
     paired_fields=RULES_2_0.paired_fields,
+    purpose=True,
 )
 
 #: Known rule sets, by (major, minor). Major version 1 is checked by release 1.0.0 of the validator.
@@ -252,13 +281,13 @@ CODES: dict[str, Code] = {
     for c in (
         Code("descriptor-invalid", "error", "datapackage.json is missing, not JSON, or not a valid Data Package v2 descriptor."),
         Code("spec-version-unsupported", "error", "snapshot.spec_version is missing, malformed, or of an unsupported major version."),
-        Code("descriptor-property-invalid", "error", "A property of section 4.1 or 4.2 breaks its rule."),
+        Code("descriptor-property-invalid", "error", "A property of section 4.1 or 4.2 breaks its rule, or a corpus attribute's purpose is invalid."),
         Code("resource-missing", "error", "A standard resource is not declared, has another path, or its file is absent."),
-        Code("resource-definition-invalid", "error", "A resource breaks section 4.3, or an extra resource breaks section 6.4."),
+        Code("resource-definition-invalid", "error", "A resource breaks section 4.3, an extra resource breaks section 6.4, or a resource's purpose is invalid."),
         Code("key-definition-mismatch", "error", "A standard resource's primary key or foreign keys differ from section 5."),
         Code("field-missing", "error", "A required field is not declared, or only one of start_date and end_date is."),
-        Code("field-definition-mismatch", "error", "A standard field differs from section 5 in type, format or constraints."),
-        Code("field-definition-invalid", "error", "A field declares a forbidden representation option, no type, or a wrong temporal format."),
+        Code("field-definition-mismatch", "error", "A standard field differs from section 5 in type, format, constraints or purpose."),
+        Code("field-definition-invalid", "error", "A field declares a forbidden representation option, no type, a wrong temporal format, or an unknown purpose."),
         Code("field-undocumented", "error", "A field has no non-empty description."),
         Code("csv-format-invalid", "error", "A CSV file is empty, not UTF-8, starts with a byte order mark, or does not end every record with \\n alone."),
         Code("header-mismatch", "error", "A CSV header differs from the declared field list."),

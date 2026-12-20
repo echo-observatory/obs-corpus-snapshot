@@ -54,11 +54,13 @@ def test_field_tables_match_the_rules():
     latest = RULES[tuple(int(x) for x in LATEST_SPEC_VERSION.split(".")[:2])]
     for resource in latest.resources.values():
         section = re.search(rf"### 5\.\d [^\n]*\(`{resource.name}`\)\n(.*?)\n### ", text + "\n### ", re.S).group(1)
-        rows = re.findall(r"^\| `([a-z_]+)` \| ([^|]+) \| (required|conventional) \| (yes|no) \|", section, re.M)
+        rows = re.findall(r"^\| `([a-z_]+)` \| ([^|]+) \| (required|conventional) \| (yes|no) \| (analysis|method) \|",
+                          section, re.M)
         assert [r[0] for r in rows] == [f.name for f in resource.fields], resource.name
-        for (name, _, status, null), spec in zip(rows, resource.fields):
+        for (name, _, status, null, purpose), spec in zip(rows, resource.fields):
             assert (status == "required") == spec.required, name
             assert (null == "yes") == spec.nullable, name
+            assert purpose == spec.purpose, name
 
 
 def test_rules_of_2_0_stay_for_2_0_bundles():

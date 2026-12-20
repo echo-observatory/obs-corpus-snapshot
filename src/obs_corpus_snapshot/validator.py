@@ -42,6 +42,7 @@ from .rules import (
     FLEX_NAME_RE,
     FORBIDDEN_FIELD_OPTIONS,
     FORBIDDEN_SCHEMA_OPTIONS,
+    PURPOSES,
     REPORTS_FOLDER,
     REPORTS_INDEX,
     SLUG_RE,
@@ -398,6 +399,8 @@ class _Validation:
                 seen.add(name)
             if not _nonempty_str(attr["description"]):
                 self.add(bad, f"{where}: description must be a non-empty string", kind=where)
+            if self.rules is not None and self.rules.purpose and "purpose" in attr and attr["purpose"] not in PURPOSES:
+                self.add(bad, f"{where}: purpose must be analysis or method, not {_show(attr['purpose'])}", kind=f"{where}.purpose")
             if "sharing" not in attr:
                 unlabelled.append(str(name))
             elif attr["sharing"] not in LABELS:
@@ -689,6 +692,11 @@ class _Validation:
                          resource=name, kind="standard")
             elif raw["sharing"] not in LABELS:
                 self.add("sharing-invalid", f"sharing must be public or restricted, not {_show(raw['sharing'])}", resource=name, kind="value")
+        if self.rules is not None and self.rules.purpose and "purpose" in raw:
+            if info.spec:
+                self.add(bad, "a standard resource carries no purpose; its fields have theirs in section 5", resource=name, kind="purpose")
+            elif raw["purpose"] not in PURPOSES:
+                self.add(bad, f"purpose must be analysis or method, not {_show(raw['purpose'])}", resource=name, kind="purpose")
 
         # Path and file.
         path = raw.get("path")
@@ -734,6 +742,8 @@ class _Validation:
             self.add("sharing-invalid", f"sharing must be public or restricted, not {_show(f['sharing'])}", kind="value", **loc)
         elif field_label(info.raw, f, standard=info.spec is not None) is None:
             self.unlabelled_fields.setdefault(resource, []).append(name)
+        if self.rules is not None and self.rules.purpose and "purpose" in f and f["purpose"] not in PURPOSES:
+            self.add("field-definition-invalid", f"purpose must be analysis or method, not {_show(f['purpose'])}", kind="purpose", **loc)
         spec = info.standard_field(name)
         declared_type = f.get("type")
         if spec is not None:
@@ -765,6 +775,8 @@ class _Validation:
         if _norm_format(f.get("format")) != expected_format:
             wanted = f'"format": "{expected_format}"' if expected_format else "no format"
             self.add(mismatch, f"the field must declare {wanted}, not {_show(f.get('format'))}", kind="format", **loc)
+        if spec.purpose is not None and f.get("purpose", spec.purpose) in PURPOSES and f.get("purpose", spec.purpose) != spec.purpose:
+            self.add(mismatch, f"the purpose of {spec.name} is {spec.purpose} (section 5), not {f['purpose']}", kind="purpose", **loc)
         constraints = f.get("constraints", {})
         if not isinstance(constraints, dict):
             self.add(mismatch, "constraints must be an object", kind="constraints", **loc)

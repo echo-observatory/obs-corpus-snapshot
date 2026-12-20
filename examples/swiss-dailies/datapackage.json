@@ -4,7 +4,7 @@
   "title": "Swiss daily newspapers",
   "created": "2026-10-29T10:11:00Z",
   "snapshot": {
-    "spec_version": "2.0.0",
+    "spec_version": "2.1.0",
     "producer": {"name": "snapshot-builder", "version": "0.4.2"},
     "statement_inference": {"description": "Statements extracted from each document by Karaage; see its release notes for the model per version."},
     "claim_inference": {"description": "Statements by the same reconciled actor grouped when semantically similar and published within 7 days of each other. Aliases reconciled by name clustering and manual review. start_date and end_date are the earliest and latest publication dates of the documents of a claim's statements."},
@@ -47,6 +47,9 @@
           {"name": "title", "type": "string", "description": "Headline or title.", "sharing": "public"},
           {"name": "url", "type": "string", "format": "uri", "description": "Public URL of the document.", "sharing": "public"},
           {"name": "outlet", "type": "string", "description": "Name of the publishing outlet.", "sharing": "public"},
+          {"name": "author", "type": "string", "description": "The document's author or byline, as given; null when unknown.", "sharing": "public"},
+          {"name": "author_source", "type": "string", "description": "How author was found: metadata, text or manual; null when author is.", "sharing": "public"},
+          {"name": "license", "type": "string", "description": "The document's licence, as given, e.g. CC BY 4.0.", "sharing": "public"},
           {"name": "language", "type": "string", "description": "BCP 47 language tag of the document.", "sharing": "public"},
           {"name": "main_point", "type": "string", "description": "The document's main point, as identified by the producer's analysis.", "sharing": "restricted"},
           {"name": "translation_status", "type": "string", "constraints": {"enum": ["translated", "passed-on", "failed"]}, "description": "How translation went; null when the document was not given to translation.", "sharing": "public"},

@@ -269,7 +269,7 @@ Anything unlabelled counts as `restricted`, and the validator warns about it (`s
 | Content | Label | Why |
 | --- | --- | --- |
 | `source_documents.text` and `original_text` | restricted | The source's words, or a translation of them. |
-| `title`, `original_title`, `outlet`, `url`, `published_at`, `origin_system`, `origin_id`, `language`, `type`, `updated_at`, ids | public | Bibliographic metadata: how a source is found and cited. |
+| `title`, `original_title`, `outlet`, `author`, `author_source`, `license`, `url`, `published_at`, `origin_system`, `origin_id`, `language`, `type`, `updated_at`, ids | public | Bibliographic metadata: how a source is found and cited. |
 | `main_point` | restricted, unless its process keeps it away from the source's wording | A model's sentence about the text, not checked against its wording. |
 | Statements' `text` | public if statement inference keeps it away from the source's wording, otherwise restricted | Depends on the process. |
 | Claims' `text`, `text_short` and `context` | the label of the statements they come from, unless claim inference checks them, or makes them, distant from the source's wording | Depends on the process. The three complement each other, so one rule covers them. |
@@ -308,6 +308,9 @@ One row per source document. Primary key: `id`.
 | `title` | string | conventional | yes | Headline or title. |
 | `url` | string, `format: uri` | conventional | yes | Public URL of the document. |
 | `outlet` | string | conventional | yes | Name of the publishing outlet. |
+| `author` | string | conventional | yes | The document's author or byline, as given: several names stay in one string, as written. Null when unknown; it may be known for some documents only. |
+| `author_source` | string | conventional | yes | How `author` was found. Open list, like `type`; known values: `metadata`, given by the system the document came from; `text`, inferred from the document's text; `manual`, entered by a person. New values SHOULD be lowercase snake\_case. SHOULD be null when `author` is. |
+| `license` | string | conventional | yes | The document's licence, as given, e.g. `CC BY 4.0`. Informative: not checked against a list. |
 | `language` | string | conventional | yes | BCP 47 language tag of the document, e.g. `fr`, `de-CH`. Its statements and claims are in English regardless (section 2). |
 | `main_point` | string | conventional | yes | The document's main point, as identified by the producer's analysis. |
 | `translation_status` | string | conventional | yes | How translation went, when the document was given to it (constraint `"enum": ["translated", "passed-on", "failed"]`): `translated`, `text` and `title` are English translations of `original_text` and `original_title`; `passed-on`, the document was not in a language translation handles, and kept as it was; `failed`, translation failed, and the document SHOULD have `inference_status` `failed`. Null when the document was not given to translation. |
@@ -573,7 +576,7 @@ A complete `datapackage.json` for a bundle that carries every standard field, on
   "title": "Swiss daily newspapers",
   "created": "2026-10-29T10:11:00Z",
   "snapshot": {
-    "spec_version": "2.0.0",
+    "spec_version": "2.1.0",
     "producer": {"name": "snapshot-builder", "version": "0.4.2"},
     "statement_inference": {"description": "Statements extracted from each document by Karaage; see its release notes for the model per version."},
     "claim_inference": {"description": "Statements by the same reconciled actor grouped when semantically similar and published within 7 days of each other. Aliases reconciled by name clustering and manual review. start_date and end_date are the earliest and latest publication dates of the documents of a claim's statements."},
@@ -616,6 +619,9 @@ A complete `datapackage.json` for a bundle that carries every standard field, on
           {"name": "title", "type": "string", "description": "Headline or title.", "sharing": "public"},
           {"name": "url", "type": "string", "format": "uri", "description": "Public URL of the document.", "sharing": "public"},
           {"name": "outlet", "type": "string", "description": "Name of the publishing outlet.", "sharing": "public"},
+          {"name": "author", "type": "string", "description": "The document's author or byline, as given; null when unknown.", "sharing": "public"},
+          {"name": "author_source", "type": "string", "description": "How author was found: metadata, text or manual; null when author is.", "sharing": "public"},
+          {"name": "license", "type": "string", "description": "The document's licence, as given, e.g. CC BY 4.0.", "sharing": "public"},
           {"name": "language", "type": "string", "description": "BCP 47 language tag of the document.", "sharing": "public"},
           {"name": "main_point", "type": "string", "description": "The document's main point, as identified by the producer's analysis.", "sharing": "restricted"},
           {"name": "translation_status", "type": "string", "constraints": {"enum": ["translated", "passed-on", "failed"]}, "description": "How translation went; null when the document was not given to translation.", "sharing": "public"},
@@ -706,4 +712,4 @@ A complete `datapackage.json` for a bundle that carries every standard field, on
 | --- | --- | --- |
 | 1.0.0 | 29 October 2026 | First release. |
 | 2.0.0 | 20 December 2026 | Reports: `reports/` replaces `monitoring/`, with `reports/index.html` as the page to open first; `snapshot.reports` lists the reports, with link templates from the rows of each resource to the pages that show them (section 4.4). `source_documents.monitoring_report_path` and the error `monitoring-report-invalid` are removed; the errors `report-invalid` and `report-link-invalid` are added. The short version moves from statements to claims: `inferred_statements.text_short` is removed, and `inferred_claims.text_short` added (conventional). Revisions: `snapshot.revisions` records the changes made to a bundle after its creation, with the error `revision-invalid`, the warning `layer-stale`, and the file name `<slug>_<created>_r<N>.zip` (section 4.5). Sharing: every field, corpus attribute and file is labelled `public` or `restricted` (field property and attribute key `sharing`, `snapshot.files`), anything unlabelled counting as `restricted`, with the error `sharing-invalid`, the warning `sharing-undeclared` and the helper `sharing()` (section 4.6). Claim status: `inferred_statements.claim_status` (required) says whether a statement is in a claim, was set aside, or belongs to a rejected claim, with the error `claim-status-invalid` and the warning `statement-claim-rejected`; `statement-set-aside` counts only statements set aside (section 2, rule 3). Defined fields: the conventional fields `translation_status`, `original_text`, `original_title`, `original_language` and `inference_status` of documents, `articulation` of statements and claims, `context` of claims, and the conventional corpus attribute `topic_anchor`, with the error `articulation-without-anchor` (sections 5 and 6.3). |
-| 2.1.0 | draft | Sharing guidance (section 4.6): titles SHOULD be public; claims are public when claim inference checks or makes them distant from the source's wording, not from their statements'; `text_short` and `context` follow the claim's `text`; with a public source, everything can be public whatever the process. The pandas example of section 9.2 checks for major version 2. |
+| 2.1.0 | draft | Sharing guidance (section 4.6): titles SHOULD be public; claims are public when claim inference checks or makes them distant from the source's wording, not from their statements'; `text_short` and `context` follow the claim's `text`; with a public source, everything can be public whatever the process. The pandas example of section 9.2 checks for major version 2. Source documents: the conventional fields `author`, `author_source` and `license` (section 5.1). |

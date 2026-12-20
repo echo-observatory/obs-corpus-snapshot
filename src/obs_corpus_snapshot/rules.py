@@ -114,6 +114,17 @@ SOURCE_DOCUMENTS = ResourceSpec(
     ),
 )
 
+#: 2.1 adds the author, how it was found, and the licence (section 5.1).
+SOURCE_DOCUMENTS_2_1 = ResourceSpec(
+    "source_documents",
+    tuple(
+        f2
+        for f in SOURCE_DOCUMENTS.fields
+        for f2 in ((f, _conv("author", "string"), _conv("author_source", "string"), _conv("license", "string"))
+                   if f.name == "outlet" else (f,))
+    ),
+)
+
 INFERRED_ACTORS = ResourceSpec(
     "inferred_actors",
     (
@@ -194,11 +205,22 @@ RULES_2_0 = Rules(
     paired_fields=(("inferred_claims", "start_date", "end_date"),),
 )
 
+RULES_2_1 = Rules(
+    major=2,
+    minor=1,
+    resources={
+        r.name: r
+        for r in (SOURCE_DOCUMENTS_2_1, INFERRED_ACTORS, INFERRED_STATEMENTS, INFERRED_CLAIMS)
+    },
+    snapshot_properties=RULES_2_0.snapshot_properties,
+    paired_fields=RULES_2_0.paired_fields,
+)
+
 #: Known rule sets, by (major, minor). Major version 1 is checked by release 1.0.0 of the validator.
-RULES = {(2, 0): RULES_2_0}
+RULES = {(2, 0): RULES_2_0, (2, 1): RULES_2_1}
 
 #: The latest version of the specification this validator implements.
-LATEST_SPEC_VERSION = "2.0.0"
+LATEST_SPEC_VERSION = "2.1.0"
 
 #: The folder of reports, and the page to open first (section 4.4).
 REPORTS_FOLDER = "reports"

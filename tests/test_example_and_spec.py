@@ -6,7 +6,7 @@ import json
 import re
 
 from obs_corpus_snapshot import ERROR_CODES, WARNING_CODES, validate
-from obs_corpus_snapshot.rules import RULES_2_0
+from obs_corpus_snapshot.rules import LATEST_SPEC_VERSION, RULES, RULES_2_0
 
 from .conftest import EXAMPLE, SPEC
 
@@ -19,7 +19,7 @@ def test_example_is_valid_without_warnings():
     report = validate(EXAMPLE)
     assert report.valid, report.format_text()
     assert report.warnings == []
-    assert report.spec_version == "2.0.0"
+    assert report.spec_version == LATEST_SPEC_VERSION == "2.1.0"
     assert report.stats["rows"] == {
         "source_documents": 2,
         "inferred_actors": 3,
@@ -51,10 +51,18 @@ def test_error_and_warning_tables_match_the_code():
 
 def test_field_tables_match_the_rules():
     text = spec_text()
-    for resource in RULES_2_0.resources.values():
+    latest = RULES[tuple(int(x) for x in LATEST_SPEC_VERSION.split(".")[:2])]
+    for resource in latest.resources.values():
         section = re.search(rf"### 5\.\d [^\n]*\(`{resource.name}`\)\n(.*?)\n### ", text + "\n### ", re.S).group(1)
         rows = re.findall(r"^\| `([a-z_]+)` \| ([^|]+) \| (required|conventional) \| (yes|no) \|", section, re.M)
         assert [r[0] for r in rows] == [f.name for f in resource.fields], resource.name
         for (name, _, status, null), spec in zip(rows, resource.fields):
             assert (status == "required") == spec.required, name
             assert (null == "yes") == spec.nullable, name
+
+
+def test_rules_of_2_0_stay_for_2_0_bundles():
+    # A minor version adds; the earlier one keeps its standard names (section 8, rule 4).
+    added = {f.name for f in RULES[(2, 1)].resources["source_documents"].fields} - \
+        {f.name for f in RULES_2_0.resources["source_documents"].fields}
+    assert added == {"author", "author_source", "license"}

@@ -456,6 +456,30 @@ def test_text_short_on_claims_is_standard(bundle):
     assert "field-definition-mismatch" in codes(bundle.validate())
 
 
+# --- author, its provenance and licence (2.1, section 5.1)
+
+
+@pytest.mark.parametrize("name", ["author", "author_source", "license"])
+def test_author_fields_are_standard_in_2_1(bundle, name):
+    bundle.edit_field("source_documents", name, lambda f: f.__setitem__("type", "integer"))
+    assert codes(bundle.validate()) == {"field-definition-mismatch"}
+
+
+@pytest.mark.parametrize("name", ["author", "author_source", "license"])
+def test_author_fields_are_flex_fields_in_2_0(bundle, name):
+    # In a 2.0 bundle the names aren't standard: the producer's own meaning holds (section 6.2).
+    bundle.edit(lambda d: d["snapshot"].__setitem__("spec_version", "2.0.0"))
+    bundle.edit_field("source_documents", name, lambda f: f.__setitem__("type", "integer"))
+    for row_id in ("doc-001", "doc-002"):
+        bundle.set_cell("source_documents", row_id, name, "1")
+    assert codes(bundle.validate()) == set()
+
+
+def test_author_source_is_an_open_list(bundle):
+    bundle.set_cell("source_documents", "doc-001", "author_source", "publisher_feed")
+    assert codes(bundle.validate()) == set()
+
+
 # --- defined fields and the topic anchor (sections 5 and 6.3)
 
 

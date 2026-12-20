@@ -98,7 +98,7 @@ def test_unlabelled_files(bundle):
 
 def test_an_extra_resource_labels_its_fields(bundle):
     bundle.edit(lambda d: d["resources"].append({
-        "name": "outlets", "sharing": "public", "type": "table", "path": "data/outlets.csv", "format": "csv",
+        "name": "outlets", "description": "One row per outlet.", "sharing": "public", "type": "table", "path": "data/outlets.csv", "format": "csv",
         "mediatype": "text/csv", "encoding": "utf-8",
         "schema": {"fields": [{"name": "id", "type": "string", "description": "Outlet id."}], "primaryKey": ["id"]}}))
     (bundle.root / "data" / "outlets.csv").write_text("id\nqlm\n", encoding="utf-8")

@@ -373,6 +373,7 @@ def _add_outlets(bundle, path="data/outlets.csv"):
         d["resources"].append(
             {
                 "name": "outlets",
+                "description": "One row per outlet.",
                 "sharing": "public",
                 "type": "table",
                 "path": path,
@@ -526,3 +527,27 @@ def test_a_translated_document(bundle):
     bundle.set_cell("source_documents", "doc-002", "original_language", "de")
     bundle.set_cell("source_documents", "doc-002", "original_title", "Streit um die Tarife")
     assert codes(bundle.validate()) == set()
+
+
+# --- descriptions (2.1, section 4.3)
+
+
+def test_every_resource_has_a_description(bundle):
+    for name in ("inferred_actors", "claim_map"):
+        bundle.edit(lambda d, name=name: bundle.resource(d, name).pop("description"))
+    bundle.edit(lambda d: bundle.resource(d, "inferred_claims").__setitem__("description", " "))
+    report = bundle.validate()
+    assert report.valid and codes(report) == {"recommended-property-missing"}
+    assert {i.resource for i in report.warnings} == {"inferred_actors", "claim_map", "inferred_claims"}
+
+
+def test_resource_descriptions_are_not_asked_of_a_2_0_bundle(bundle):
+    bundle.edit(lambda d: d["snapshot"].__setitem__("spec_version", "2.0.0"))
+    bundle.edit(lambda d: [r.pop("description") for r in d["resources"]])
+    assert codes(bundle.validate()) == set()
+
+
+def test_a_file_entry_may_carry_a_description(bundle):
+    bundle.edit(lambda d: d["snapshot"]["files"].append(
+        {"path": "reports/statements/", "sharing": "restricted", "description": "Statement inference's pages."}))
+    assert codes(bundle.validate(strict=True)) == set()

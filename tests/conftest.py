@@ -14,7 +14,7 @@ from obs_corpus_snapshot import Report, validate
 
 REPO = Path(__file__).resolve().parents[1]
 EXAMPLE = REPO / "examples" / "swiss-dailies"
-SPEC = REPO / "snapshot-specification-2.0.md"
+SPEC = REPO / "snapshot-specification-2.1.md"
 
 
 class Bundle:

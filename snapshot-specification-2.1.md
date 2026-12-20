@@ -1,6 +1,6 @@
-# Observatory Corpus Snapshot Specification 2.0
+# Observatory Corpus Snapshot Specification 2.1
 
-Version 2.0.0 · 20 December 2026 · Status: final. The changes from 1.0.0 are listed in Appendix B.
+Version 2.1.0 · Status: draft. The changes from 2.0.0 are listed in Appendix B.
 
 ## 1. Purpose and scope
 
@@ -14,7 +14,7 @@ In scope:
 - the validation rules shared by producers and consumers;
 - versioning of this specification.
 
-Out of scope for 2.0 (see section 10): comparing snapshots (id stability), monitoring of actor reconciliation, and the inference methods themselves. The specification is deliberately neutral about which tools perform inference; tool names appear only as data.
+Out of scope (see section 10): comparing snapshots (id stability), monitoring of actor reconciliation, and the inference methods themselves. The specification is deliberately neutral about which tools perform inference; tool names appear only as data.
 
 The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in BCP 14 ([RFC 2119](https://www.rfc-editor.org/rfc/rfc2119), [RFC 8174](https://www.rfc-editor.org/rfc/rfc8174)) when, and only when, they appear in all capitals. A **producer** is software that writes snapshots, a **consumer** is software that reads them, and the **reference validator** is the implementation of section 7 that both run (section 7.3).
 
@@ -238,7 +238,7 @@ The map is not stale: revision 2 changes nothing it read. Had revision 2 changed
 
 A snapshot holds content that may not leave the team that made it, for legal and ethical reasons (the text of the sources, and what reproduces it), next to metadata and inferred texts that may be published. Labels say which is which, so that no consumer has to guess.
 
-**Principle.** As open as possible, as closed as necessary, following the FAIR principles. Bibliographic metadata (titles, outlets, URLs, dates, ids) is public: it is how a source is found and cited. Content that reproduces a restricted source, or is derived from one, stays restricted, unless the process that made it moved it away from the source: a translation of a restricted text is restricted; claims that claim inference rewrote away from their statements' wording may be public though the statements are not.
+**Principle.** As open as possible, as closed as necessary, following the FAIR principles. Bibliographic metadata (titles, outlets, URLs, dates, ids) is public: it is how a source is found and cited. Content that reproduces a restricted source, or is derived from one, stays restricted, unless the process that made it moved it away from the source: a translation of a restricted text is restricted; claims that claim inference checked, or made, distant from the source's wording may be public though the statements are not. A claim needs distance from the source, not from its statements: the statements are a means to the claims. Titles SHOULD be public whatever the label of the source's text, `original_title` included: they are how a reader finds the article and goes back to its publisher.
 
 **Labels.** A label is one of two values:
 
@@ -272,13 +272,12 @@ Anything unlabelled counts as `restricted`, and the validator warns about it (`s
 | `title`, `original_title`, `outlet`, `url`, `published_at`, `origin_system`, `origin_id`, `language`, `type`, `updated_at`, ids | public | Bibliographic metadata: how a source is found and cited. |
 | `main_point` | restricted, unless its process keeps it away from the source's wording | A model's sentence about the text, not checked against its wording. |
 | Statements' `text` | public if statement inference keeps it away from the source's wording, otherwise restricted | Depends on the process. |
-| Claims' `text` and `text_short` | the label of the statements they come from, unless claim inference rewrites them away from the source | Depends on the process. |
+| Claims' `text`, `text_short` and `context` | the label of the statements they come from, unless claim inference checks them, or makes them, distant from the source's wording | Depends on the process. The three complement each other, so one rule covers them. |
 | Offsets, `source_text_length`, `raw_actor_aliases`, `inference_*`, actors | public | Positions, names and provenance. |
 | `translation_status`, `inference_status`, `original_language`, `articulation`, `topic_anchor` | public | Statuses and categories. |
-| Claims' `context` | public if claim inference writes it away from the statements' wording | Depends on the process. |
 | `reports/` | restricted | Reports quote full documents. |
 
-When the source text is public, everything can be.
+When the source text is public, everything can be public, statements and claims included, whatever the process: unparaphrased statements, or claims written with paraphrasing off, for instance.
 
 ## 5. Resources
 
@@ -520,7 +519,7 @@ import pandas as pd
 
 z = zipfile.ZipFile("swiss-dailies_20261029T101100Z.zip")
 meta = json.load(z.open("datapackage.json"))
-assert meta["snapshot"]["spec_version"].split(".")[0] == "1"
+assert meta["snapshot"]["spec_version"].split(".")[0] == "2"
 
 def read(file):
     return pd.read_csv(z.open(f"data/{file}.csv"), dtype=str,
@@ -557,7 +556,7 @@ frictionless-py also accepts a few things this specification forbids: unpadded d
 
 ## 10. Out of scope
 
-Topics deliberately left out of 2.0:
+Topics deliberately left out of this version:
 
 - **Comparing snapshots.** Ids carry no meaning across snapshots, though they keep theirs across the revisions of one snapshot (section 4.5). The only reliable cross-snapshot key is (`origin_system`, `origin_id`) for source documents; statements, claims and actors cannot be matched between two snapshots, and consumers that update from a newer snapshot regenerate their derived data. A later version could let producers declare stable ids per resource, with rules for when an id must change.
 - **Monitoring actor reconciliation.** Raw aliases are kept on statements, but how they map to actors is not recorded.
@@ -707,3 +706,4 @@ A complete `datapackage.json` for a bundle that carries every standard field, on
 | --- | --- | --- |
 | 1.0.0 | 29 October 2026 | First release. |
 | 2.0.0 | 20 December 2026 | Reports: `reports/` replaces `monitoring/`, with `reports/index.html` as the page to open first; `snapshot.reports` lists the reports, with link templates from the rows of each resource to the pages that show them (section 4.4). `source_documents.monitoring_report_path` and the error `monitoring-report-invalid` are removed; the errors `report-invalid` and `report-link-invalid` are added. The short version moves from statements to claims: `inferred_statements.text_short` is removed, and `inferred_claims.text_short` added (conventional). Revisions: `snapshot.revisions` records the changes made to a bundle after its creation, with the error `revision-invalid`, the warning `layer-stale`, and the file name `<slug>_<created>_r<N>.zip` (section 4.5). Sharing: every field, corpus attribute and file is labelled `public` or `restricted` (field property and attribute key `sharing`, `snapshot.files`), anything unlabelled counting as `restricted`, with the error `sharing-invalid`, the warning `sharing-undeclared` and the helper `sharing()` (section 4.6). Claim status: `inferred_statements.claim_status` (required) says whether a statement is in a claim, was set aside, or belongs to a rejected claim, with the error `claim-status-invalid` and the warning `statement-claim-rejected`; `statement-set-aside` counts only statements set aside (section 2, rule 3). Defined fields: the conventional fields `translation_status`, `original_text`, `original_title`, `original_language` and `inference_status` of documents, `articulation` of statements and claims, `context` of claims, and the conventional corpus attribute `topic_anchor`, with the error `articulation-without-anchor` (sections 5 and 6.3). |
+| 2.1.0 | draft | Sharing guidance (section 4.6): titles SHOULD be public; claims are public when claim inference checks or makes them distant from the source's wording, not from their statements'; `text_short` and `context` follow the claim's `text`; with a public source, everything can be public whatever the process. The pandas example of section 9.2 checks for major version 2. |

@@ -13,7 +13,7 @@ from .purpose import purpose
 from .sharing import sharing
 from .validator import UnreadableBundleError, validate
 
-__version__ = "2.1.0.dev0"
+__version__ = "2.1.0"
 
 __all__ = [
     "CODES",

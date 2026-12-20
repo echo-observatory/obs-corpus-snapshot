@@ -12,7 +12,7 @@ from .rules import CODES, ERROR_CODES, LATEST_SPEC_VERSION, WARNING_CODES
 from .sharing import sharing
 from .validator import UnreadableBundleError, validate
 
-__version__ = "2.0.0.dev0"
+__version__ = "2.0.0"
 
 __all__ = [
     "CODES",

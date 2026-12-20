@@ -9,7 +9,7 @@ A **snapshot** is a self-contained, archivable bundle holding a corpus of source
 In scope:
 
 - the file layout and serialisation of a snapshot;
-- the four mandatory resources and their standard fields;
+- the four mandatory resources and their standard fields, and the optional conventional resources;
 - how producers add and document extra information (flex fields);
 - the validation rules shared by producers and consumers;
 - versioning of this specification.
@@ -55,7 +55,7 @@ Language: statements and claims MUST be written in English (their `text`, and a 
 
 ## 3. Bundle format
 
-A snapshot is a [Frictionless Data Package v2](https://datapackage.org/standard/data-package/): a `datapackage.json` descriptor plus four UTF-8 CSV files, distributed as one zip or as the equivalent folder (section 3.1).
+A snapshot is a [Frictionless Data Package v2](https://datapackage.org/standard/data-package/): a `datapackage.json` descriptor plus a UTF-8 CSV file per resource (the four standard ones, and any conventional or extra resource), distributed as one zip or as the equivalent folder (section 3.1).
 
 ### 3.1 Layout
 
@@ -65,6 +65,7 @@ data/source_documents.csv
 data/inferred_actors.csv
 data/inferred_statements.csv
 data/inferred_claims.csv
+data/claim_map.csv     optional: a conventional resource (section 5.5)
 reports/               optional: what a person reads (section 4.4)
   index.html
 ```
@@ -85,7 +86,7 @@ reports/               optional: what a person reads (section 4.4)
 
 ### 3.3 Value conventions
 
-- **Ids** are non-empty strings, unique within their resource. Any scheme works (integers written as strings, UUIDs, reused external ids). In 2.0 an id has no meaning outside its snapshot (section 10).
+- **Ids** are non-empty strings, unique within their resource. Any scheme works (integers written as strings, UUIDs, reused external ids). In this version an id has no meaning outside its snapshot (section 10).
 - **Timestamps** are UTC, written exactly `YYYY-MM-DDTHH:MM:SSZ` (e.g. `2026-10-29T10:11:00Z`): every component zero-padded, a literal `T` and `Z`, no offset and no fractional seconds. Every `datetime` field, standard or flex, MUST declare `"format": "%Y-%m-%dT%H:%M:%SZ"`. With this format frictionless-py rejects offsets, a missing `Z` and fractional seconds, but it parses with `strptime`, which also accepts unpadded or space-padded components (`2026-1-9T1:2:3Z`); the validator therefore checks the exact form itself.
 - **Dates** (day precision) are written exactly `YYYY-MM-DD` (e.g. `2026-10-29`). Every `date` field, standard or flex, MUST use Table Schema's default date format: it declares no `format`, or `"format": "default"`. The validator checks the exact form, for the same reason as timestamps. The standard date fields are `published_at` when declared at day precision (section 5.1), and `start_date` and `end_date` (section 5.4).
 - **Lists** use the `array` type: a JSON array in the cell, e.g. `["The minister", "Jane Doe"]`, CSV-quoted.
@@ -112,7 +113,7 @@ A statement points into its source document with `char_start` and `char_end`:
 | `$schema` | MUST | `https://datapackage.org/profiles/2.0/datapackage.json` |
 | `name` | MUST | Corpus slug, matching `^[a-z0-9][a-z0-9._-]*$`. Identical for all snapshots of one corpus. |
 | `created` | MUST | Snapshot creation timestamp, format of section 3.3. |
-| `resources` | MUST | The four resources of section 5, plus any extra resources (section 6.4). |
+| `resources` | MUST | The four standard resources of section 5, plus any conventional resources (section 5.5) and extra resources (section 6.4). |
 | `title` | SHOULD | Human-readable corpus name. |
 | `description` | MAY | Free text about the corpus. |
 
@@ -124,7 +125,7 @@ Everything specific to this specification sits under one custom top-level proper
 
 | Property | Status | Content |
 | --- | --- | --- |
-| `spec_version` | MUST | Version of this specification the bundle conforms to, e.g. `"2.0.0"` (section 8). |
+| `spec_version` | MUST | Version of this specification the bundle conforms to, e.g. `"2.1.0"` (section 8). |
 | `producer.name` | MUST | Name of the software that assembled the bundle. |
 | `producer.version` | MUST | Its version. |
 | `statement_inference.description` | SHOULD | Prose: how statements were inferred (tool, model, settings). |
@@ -134,7 +135,7 @@ Everything specific to this specification sits under one custom top-level proper
 | `revisions` | MAY | Ordered list of the revisions made to the bundle after it was created (section 4.5). |
 | `files` | MAY | The sharing labels of the files outside the data tables (section 4.6). |
 
-`statement_inference` and `claim_inference` MAY carry further keys (parameters, model names); consumers MUST NOT rely on them. In `corpus_attributes`, `name` MUST match `^[a-z][a-z0-9_]*$` and be unique in the list, `value` is any JSON value, and `description` MUST be a non-empty string. An attribute SHOULD carry a `sharing` label (section 4.6).
+`statement_inference` and `claim_inference` MAY carry further keys (parameters, model names); consumers MUST NOT rely on them. In `corpus_attributes`, `name` MUST match `^[a-z][a-z0-9_]*$` and be unique in the list, `value` is any JSON value, and `description` MUST be a non-empty string. An attribute SHOULD carry a `sharing` label (section 4.6), and MAY carry a `purpose` (section 4.7).
 
 The `snapshot` object MUST NOT carry properties other than those of the table above, so that later minor versions can add properties without colliding with producers' own. Producer-specific information goes in `corpus_attributes`, or under `statement_inference` and `claim_inference` for details of the inference. Consumers MUST ignore `snapshot` properties they do not know, which may come from a later minor version (section 8).
 
@@ -251,7 +252,7 @@ Labels are per field, attribute or file; there are no labels per row. The softwa
 
 **What carries a label:**
 
-- **Every field,** standard and flex alike, SHOULD carry the property `sharing`. An extra resource MAY carry `sharing` as the label of its fields as a whole; a field's own label takes precedence. A standard resource MUST NOT carry one: its fields are labelled one by one.
+- **Every field,** standard and flex alike, SHOULD carry the property `sharing`. An extra or conventional resource MAY carry `sharing` as the label of its fields as a whole; a field's own label takes precedence. A standard resource MUST NOT carry one: its fields are labelled one by one.
 - **Every corpus attribute** SHOULD carry a `sharing` key.
 - **Every file outside the data tables** SHOULD be labelled by `snapshot.files`: a list of objects with a `path`, a file or a folder ending with `/`, with the path rules of section 4.4 but not limited to `reports/`, and a `sharing` label, and optionally a `description` of what the file or folder holds. The longest `path` that matches a file applies: the file itself, or the deepest folder that holds it. `datapackage.json` and the data tables take no label here: the descriptor is public (below), and a table's cells take their field's label. Files and folders whose name starts with `.` (system files such as `.DS_Store`) and the folder `__MACOSX/` are not counted.
 - **Reports** hold full documents: `reports/` is labelled `restricted`, unless nothing in the bundle is.
@@ -264,7 +265,7 @@ Anything unlabelled counts as `restricted`, and the validator warns about it (`s
 
 **Labels state intent; they don't guarantee anything.** A claim rewritten away from its source can still come close to its wording.
 
-**Precedence, for software that reads labels.** A field: its own `sharing`, else its extra resource's, else `restricted`. An attribute: its `sharing`, else `restricted`. A file: the entry of `snapshot.files` with the longest matching `path`, else `restricted`. The reference validator's helper `sharing()` applies these rules (section 7.3).
+**Precedence, for software that reads labels.** A field: its own `sharing`, else its extra or conventional resource's, else `restricted`. An attribute: its `sharing`, else `restricted`. A file: the entry of `snapshot.files` with the longest matching `path`, else `restricted`. The reference validator's helper `sharing()` applies these rules (section 7.3).
 
 **Guidance (informative): usual labels when the source text is restricted.**
 
@@ -293,16 +294,16 @@ A field is in a bundle either to be analysed or to retrace how the bundle was ma
 
 **What carries it:**
 
-- **Standard fields** have the purpose given in the Purpose column of section 5. A descriptor MAY repeat it on the field, and then MUST give the same value.
+- **Standard fields**, those of conventional resources included, have the purpose given in the Purpose column of section 5. A descriptor MAY repeat it on the field, and then MUST give the same value.
 - **Flex fields** MAY carry `purpose`.
-- **An extra resource** MAY carry `purpose` for its fields as a whole; a field's own takes precedence. A standard resource MUST NOT carry one: its fields have theirs.
+- **An extra or conventional resource** MAY carry `purpose` for its fields as a whole; a field's own takes precedence, and the fields section 5 defines keep theirs. A standard resource MUST NOT carry one: its fields have theirs.
 - **A corpus attribute** MAY carry a `purpose` key.
 
 Anything without one is `analysis`, so a producer marks only what is there for the method.
 
 **Purpose is advisory.** It hides nothing and gates nothing: sharing labels (section 4.6) stay the only boundary, and a `method` field is still read when needed, an id to join tables for instance.
 
-**Precedence, for software that reads it.** A standard field: section 5. Another field: its own `purpose`, else its extra resource's, else `analysis`. A corpus attribute: its `purpose`, else `analysis`. The reference validator's helper `purpose()` applies these rules (section 7.3).
+**Precedence, for software that reads it.** A field section 5 defines: its purpose there. Another field: its own `purpose`, else its extra or conventional resource's, else `analysis`. A corpus attribute: its `purpose`, else `analysis`. The reference validator's helper `purpose()` applies these rules (section 7.3).
 
 ## 5. Resources
 
@@ -518,7 +519,7 @@ The reference validator is the Python package `obs-corpus-snapshot` (import name
 
 - Entry point: `validate(path, *, strict=False, allow=()) -> Report`, where `path` is a zip, a bundle folder or a `datapackage.json`. It raises `UnreadableBundleError` when the path cannot be read.
 - `Report` holds `valid` (true when there are no errors), `errors` and `warnings` (lists of issues), `spec_version` (as declared by the bundle) and `stats`: `rows` (row count per resource), `set_aside_statements`, `claim_rejected_statements`, `documents_with_changed_text` and `report_links` (for each link template of `snapshot.reports`: its `report`, `resource` and `template`, the `rows` that have a value for every placeholder, and those `linked` to a file of the bundle). `to_dict()`, `to_json()` and `format_text()` serialise it.
-- Each issue holds `code` (from the tables above), `severity`, `message`, `count` (number of occurrences), and where applicable `resource`, `field`, `row_ids` (the `id` of the first 20 affected rows) and `row_numbers` (their position in the CSV file, the header being row 1). Occurrences with the same code, resource, field and kind of problem form one issue, so a problem repeated on many rows is reported once.
+- Each issue holds `code` (from the tables above), `severity`, `message`, `count` (number of occurrences), and where applicable `resource`, `field`, `row_ids` (the key of the first 20 affected rows: their `id`, or the primary key of section 5, `claim_id` in `claim_map`) and `row_numbers` (their position in the CSV file, the header being row 1). Occurrences with the same code, resource, field and kind of problem form one issue, so a problem repeated on many rows is reported once.
 - Command line: `snapshot-validate PATH [--json] [--strict [--allow CODE]...]`, also available as `python -m obs_corpus_snapshot`. Exit code 0 when valid, 1 when there are errors, 2 when the path cannot be read. `--strict` (`strict=True`) turns warnings into errors, except those whose code is given with `--allow` (repeatable); it is meant for producers' continuous integration.
 - Implementation: the descriptor is checked first (sections 4 to 6), then the raw bytes of each CSV file (byte order mark, line terminators). frictionless-py then validates the tables against an *effective* descriptor: the declared one with the representation options of section 3.2 removed, the CSV dialect fixed, and the types, formats, constraints and keys of section 5 imposed, so that the data is checked against this specification even where the descriptor departs from it. Its error types are mapped to the codes above. Finally the custom row checks read the CSV files with Python's `csv` module. Custom checks skip the cells and rows frictionless already flagged, and the tables whose header does not match.
 - Helpers: `sharing(descriptor, files=())` returns the effective label of every field (as `resource.field`), every corpus attribute, and each bundle-relative path in `files`, by the precedence of section 4.6. `purpose(descriptor)` returns the purpose of every field and every corpus attribute, by the precedence of section 4.7, standard fields taking theirs from the tables of the latest version the validator knows.
@@ -782,4 +783,4 @@ A complete `datapackage.json` for a bundle that carries every standard field, tw
 | --- | --- | --- |
 | 1.0.0 | 29 October 2026 | First release. |
 | 2.0.0 | 20 December 2026 | Reports: `reports/` replaces `monitoring/`, with `reports/index.html` as the page to open first; `snapshot.reports` lists the reports, with link templates from the rows of each resource to the pages that show them (section 4.4). `source_documents.monitoring_report_path` and the error `monitoring-report-invalid` are removed; the errors `report-invalid` and `report-link-invalid` are added. The short version moves from statements to claims: `inferred_statements.text_short` is removed, and `inferred_claims.text_short` added (conventional). Revisions: `snapshot.revisions` records the changes made to a bundle after its creation, with the error `revision-invalid`, the warning `layer-stale`, and the file name `<slug>_<created>_r<N>.zip` (section 4.5). Sharing: every field, corpus attribute and file is labelled `public` or `restricted` (field property and attribute key `sharing`, `snapshot.files`), anything unlabelled counting as `restricted`, with the error `sharing-invalid`, the warning `sharing-undeclared` and the helper `sharing()` (section 4.6). Claim status: `inferred_statements.claim_status` (required) says whether a statement is in a claim, was set aside, or belongs to a rejected claim, with the error `claim-status-invalid` and the warning `statement-claim-rejected`; `statement-set-aside` counts only statements set aside (section 2, rule 3). Defined fields: the conventional fields `translation_status`, `original_text`, `original_title`, `original_language` and `inference_status` of documents, `articulation` of statements and claims, `context` of claims, and the conventional corpus attribute `topic_anchor`, with the error `articulation-without-anchor` (sections 5 and 6.3). |
-| 2.1.0 | draft | Sharing guidance (section 4.6): titles SHOULD be public; claims are public when claim inference checks or makes them distant from the source's wording, not from their statements'; `text_short` and `context` follow the claim's `text`; with a public source, everything can be public whatever the process. The pandas example of section 9.2 checks for major version 2. Source documents: the conventional fields `author`, `author_source` and `license` (section 5.1). Purpose: the property `purpose`, `analysis` or `method`, on fields, extra resources and corpus attributes, with each standard field's purpose in section 5 (section 4.7), and the helper `purpose()`. Conventional resources: optional resources defined when present, the first being `claim_map`, positions and clusters of the claims on a map (section 5.5), with the warning `claim-map-incomplete`. Descriptions: every resource SHOULD carry one (section 4.3), reported by `recommended-property-missing`; Appendix A gives one for each resource of section 5, and fuller field descriptions, written for a reader who knows nothing of the producer; `snapshot.files` entries MAY carry a `description`. |
+| 2.1.0 | draft | Sharing guidance (section 4.6): titles SHOULD be public; claims are public when claim inference checks or makes them distant from the source's wording, not from their statements'; `text_short` and `context` follow the claim's `text`; with a public source, everything can be public whatever the process. The pandas example of section 9.2 checks for major version 2. Source documents: the conventional fields `author`, `author_source` and `license` (section 5.1). Purpose: the property `purpose`, `analysis` or `method`, on fields, extra resources and corpus attributes, with each standard field's purpose in section 5 (section 4.7), and the helper `purpose()`. Conventional resources: optional resources defined when present, the first being `claim_map`, positions and clusters of the claims on a map (section 5.5), with the warning `claim-map-incomplete`. Descriptions: every resource SHOULD carry one (section 4.3), reported by `recommended-property-missing`; Appendix A gives one for each resource of section 5, and fuller field descriptions, written for a reader who knows nothing of the producer; `snapshot.files` entries MAY carry a `description`. Issues name rows by the primary key of section 5 (section 7.3). Clarifications where 2.0 named only the four standard resources or extra resources. |

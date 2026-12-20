@@ -227,6 +227,8 @@ class Rules:
     paired_fields: tuple[tuple[str, str, str], ...] = ()
     #: Whether the version defines the property purpose (section 4.7).
     purpose: bool = False
+    #: Whether every resource should carry a description (section 4.3, from 2.1).
+    resource_descriptions: bool = False
     #: Optional resources the version defines: when present, they follow their definition (section 5.5).
     conventional_resources: dict[str, ResourceSpec] = field(default_factory=dict)
 
@@ -259,6 +261,7 @@ RULES_2_1 = Rules(
     snapshot_properties=RULES_2_0.snapshot_properties,
     paired_fields=RULES_2_0.paired_fields,
     purpose=True,
+    resource_descriptions=True,
     conventional_resources={"claim_map": CLAIM_MAP},
 )
 
@@ -332,7 +335,7 @@ CODES: dict[str, Code] = {
         Code("duplicate-actor-name", "warning", "Two actors share the same canonical_name."),
         Code("text-not-normalised", "warning", "A document's text is not in Unicode NFC, or contains \\r."),
         Code("flex-name-style", "warning", "A flex field name does not match ^[a-z][a-z0-9_]*$."),
-        Code("recommended-property-missing", "warning", "title or an inference description is missing."),
+        Code("recommended-property-missing", "warning", "title, an inference description or a resource's description is missing."),
         Code("layer-stale", "warning", "A later revision changed what a revision read, and nothing wrote that revision's output again."),
         Code("sharing-undeclared", "warning", "A field, a corpus attribute or a file has no sharing label, and counts as restricted."),
         Code("claim-map-incomplete", "warning", "Some claims have no row in claim_map."),

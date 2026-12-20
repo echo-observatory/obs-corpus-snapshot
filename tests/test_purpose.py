@@ -12,7 +12,7 @@ from .conftest import codes, issue
 
 def _add_outlets(bundle, **resource):
     bundle.edit(lambda d: d["resources"].append({
-        "name": "outlets", "sharing": "public", "type": "table", "path": "data/outlets.csv", "format": "csv",
+        "name": "outlets", "description": "One row per outlet.", "sharing": "public", "type": "table", "path": "data/outlets.csv", "format": "csv",
         "mediatype": "text/csv", "encoding": "utf-8", **resource,
         "schema": {"fields": [{"name": "id", "type": "string", "description": "Outlet id."},
                               {"name": "name", "type": "string", "description": "Outlet name.", "purpose": "analysis"}],

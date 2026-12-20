@@ -140,11 +140,13 @@ The `snapshot` object MUST NOT carry properties other than those of the table ab
 
 ### 4.3 Resource objects
 
-Each resource MUST declare `name`, `"type": "table"`, `path`, `"format": "csv"`, `"mediatype": "text/csv"`, `"encoding": "utf-8"` and an inline `schema`, and MUST NOT declare a `dialect` (section 3.2).
+Each resource MUST declare `name`, `"type": "table"`, `path`, `"format": "csv"`, `"mediatype": "text/csv"`, `"encoding": "utf-8"` and an inline `schema`, and MUST NOT declare a `dialect` (section 3.2). It SHOULD declare a non-empty `description`: what one row is, and how it relates to the other tables. Appendix A gives one for each resource of section 5.
 
 The schema of each standard resource, and of each conventional resource the bundle carries, MUST declare the primary key and foreign keys given in section 5. frictionless-py checks uniqueness and references only for the keys a schema declares, so without them duplicate ids and dangling references would go unnoticed. Further foreign keys MAY be declared on flex fields (section 6.4).
 
 Each field in a schema MUST declare `name`, `type` and a non-empty `description`. It SHOULD declare a `sharing` label (section 4.6), and MAY declare a `purpose` (section 4.7). It MAY declare `title`, `format`, `constraints`, `example` and other Table Schema field properties, except the representation options forbidden by section 3.2. Appendix A shows a complete descriptor.
+
+Descriptions are read by people and by software, such as an AI agent through a server that exposes the bundle. They are written for a reader who knows nothing of the producer: what the value is, its unit, what a null means, and which other field it relates to.
 
 ### 4.4 Reports
 
@@ -251,7 +253,7 @@ Labels are per field, attribute or file; there are no labels per row. The softwa
 
 - **Every field,** standard and flex alike, SHOULD carry the property `sharing`. An extra resource MAY carry `sharing` as the label of its fields as a whole; a field's own label takes precedence. A standard resource MUST NOT carry one: its fields are labelled one by one.
 - **Every corpus attribute** SHOULD carry a `sharing` key.
-- **Every file outside the data tables** SHOULD be labelled by `snapshot.files`: a list of objects with a `path`, a file or a folder ending with `/`, with the path rules of section 4.4 but not limited to `reports/`, and a `sharing` label. The longest `path` that matches a file applies: the file itself, or the deepest folder that holds it. `datapackage.json` and the data tables take no label here: the descriptor is public (below), and a table's cells take their field's label. Files and folders whose name starts with `.` (system files such as `.DS_Store`) and the folder `__MACOSX/` are not counted.
+- **Every file outside the data tables** SHOULD be labelled by `snapshot.files`: a list of objects with a `path`, a file or a folder ending with `/`, with the path rules of section 4.4 but not limited to `reports/`, and a `sharing` label, and optionally a `description` of what the file or folder holds. The longest `path` that matches a file applies: the file itself, or the deepest folder that holds it. `datapackage.json` and the data tables take no label here: the descriptor is public (below), and a table's cells take their field's label. Files and folders whose name starts with `.` (system files such as `.DS_Store`) and the folder `__MACOSX/` are not counted.
 - **Reports** hold full documents: `reports/` is labelled `restricted`, unless nothing in the bundle is.
 
 Anything unlabelled counts as `restricted`, and the validator warns about it (`sharing-undeclared`).
@@ -500,7 +502,7 @@ Each problem is reported once, under one code: a problem that frictionless alrea
 | `duplicate-actor-name` | Two actors share the same `canonical_name`. |
 | `text-not-normalised` | A document's `text` is not in Unicode NFC, or contains `\r` (section 3.4). |
 | `flex-name-style` | A flex field name does not match `^[a-z][a-z0-9_]*$`. |
-| `recommended-property-missing` | `title`, `snapshot.statement_inference.description` or `snapshot.claim_inference.description` is missing. |
+| `recommended-property-missing` | `title`, `snapshot.statement_inference.description`, `snapshot.claim_inference.description`, or a resource's `description` (section 4.3) is missing. Reported once per missing property. |
 | `layer-stale` | A revision is stale (section 4.5): a later revision writes an item that overlaps one it read, and neither that revision nor a later one writes again everything it wrote. The message names both revisions. |
 | `sharing-undeclared` | A field, a corpus attribute or a file has no `sharing` label, and counts as `restricted` (section 4.6). Reported once per resource, once for the attributes and once for the files, with the names. |
 | `claim-map-incomplete` | Some claims have no row in `claim_map` (section 5.5). Reported once, with their count. |
@@ -638,7 +640,7 @@ A complete `datapackage.json` for a bundle that carries every standard field, tw
        "reads": ["inferred_claims.id", "inferred_claims.text"], "writes": ["claim_map"]}
     ],
     "files": [
-      {"path": "reports/", "sharing": "restricted"}
+      {"path": "reports/", "sharing": "restricted", "description": "The reports of the steps that made the bundle, which quote the documents."}
     ]
   },
   "resources": [
@@ -649,28 +651,29 @@ A complete `datapackage.json` for a bundle that carries every standard field, tw
       "format": "csv",
       "mediatype": "text/csv",
       "encoding": "utf-8",
+      "description": "One row per source document: a text as collected (an article, a post), with its full text, its bibliographic metadata, and how translation and statement inference went on it. Statements point to it by source_document_id.",
       "schema": {
         "fields": [
-          {"name": "id", "type": "string", "constraints": {"required": true}, "description": "Document id, unique in the snapshot.", "sharing": "public"},
-          {"name": "text", "type": "string", "constraints": {"required": true}, "description": "Full text of the document; reference for statement offsets.", "sharing": "restricted"},
-          {"name": "origin_system", "type": "string", "constraints": {"required": true}, "description": "System the document was obtained from, e.g. newsapi.", "sharing": "public"},
-          {"name": "origin_id", "type": "string", "constraints": {"required": true}, "description": "Id of the document in origin_system.", "sharing": "public"},
+          {"name": "id", "type": "string", "constraints": {"required": true}, "description": "Document id, unique in the snapshot; statements point to it by source_document_id. It has no meaning outside the snapshot.", "sharing": "public"},
+          {"name": "text", "type": "string", "constraints": {"required": true}, "description": "Full text of the document, the English translation when the document was translated (original_text then holds the source). Statements' char_start and char_end point into it, in Unicode code points.", "sharing": "restricted"},
+          {"name": "origin_system", "type": "string", "constraints": {"required": true}, "description": "System the document was obtained from (an API, a scraper, an archive), e.g. newsapi.", "sharing": "public"},
+          {"name": "origin_id", "type": "string", "constraints": {"required": true}, "description": "Id of the document in origin_system: with origin_system, how to find the document again outside the snapshot.", "sharing": "public"},
           {"name": "type", "type": "string", "constraints": {"required": true}, "description": "Kind of document, e.g. article.", "sharing": "public"},
-          {"name": "updated_at", "type": "datetime", "format": "%Y-%m-%dT%H:%M:%SZ", "constraints": {"required": true}, "description": "Last time this document was created or modified in the corpus (UTC).", "sharing": "public"},
-          {"name": "published_at", "type": "date", "description": "Publication date (day precision).", "sharing": "public"},
-          {"name": "title", "type": "string", "description": "Headline or title.", "sharing": "public"},
-          {"name": "url", "type": "string", "format": "uri", "description": "Public URL of the document.", "sharing": "public"},
-          {"name": "outlet", "type": "string", "description": "Name of the publishing outlet.", "sharing": "public"},
+          {"name": "updated_at", "type": "datetime", "format": "%Y-%m-%dT%H:%M:%SZ", "constraints": {"required": true}, "description": "Last time the document was created or modified in the corpus, in UTC.", "sharing": "public"},
+          {"name": "published_at", "type": "date", "description": "Day the document was published.", "sharing": "public"},
+          {"name": "title", "type": "string", "description": "Headline or title of the document, in English when the document was translated (original_title then holds the source's).", "sharing": "public"},
+          {"name": "url", "type": "string", "format": "uri", "description": "Public URL of the document, where a reader can find it.", "sharing": "public"},
+          {"name": "outlet", "type": "string", "description": "Name of the outlet that published the document.", "sharing": "public"},
           {"name": "author", "type": "string", "description": "The document's author or byline, as given; null when unknown.", "sharing": "public"},
-          {"name": "author_source", "type": "string", "description": "How author was found: metadata, text or manual; null when author is.", "sharing": "public"},
-          {"name": "license", "type": "string", "description": "The document's licence, as given, e.g. CC BY 4.0.", "sharing": "public"},
-          {"name": "language", "type": "string", "description": "BCP 47 language tag of the document.", "sharing": "public"},
-          {"name": "main_point", "type": "string", "description": "The document's main point, as identified by the producer's analysis.", "sharing": "restricted"},
-          {"name": "translation_status", "type": "string", "constraints": {"enum": ["translated", "passed-on", "failed"]}, "description": "How translation went; null when the document was not given to translation.", "sharing": "public"},
-          {"name": "original_text", "type": "string", "description": "Source text of a translated document; null otherwise.", "sharing": "restricted"},
-          {"name": "original_title", "type": "string", "description": "Source title of a translated document; null otherwise.", "sharing": "public"},
-          {"name": "original_language", "type": "string", "description": "Language of a translated document's source (BCP 47); null otherwise.", "sharing": "public"},
-          {"name": "inference_status", "type": "string", "constraints": {"enum": ["ok", "partial", "failed"]}, "description": "How statement inference went on the document.", "sharing": "public"},
+          {"name": "author_source", "type": "string", "description": "How author was found: metadata, given by the system the document came from; text, inferred from the document's text; manual, entered by a person. Null when author is.", "sharing": "public"},
+          {"name": "license", "type": "string", "description": "The document's licence, as given, e.g. CC BY 4.0; null when unknown.", "sharing": "public"},
+          {"name": "language", "type": "string", "description": "BCP 47 language tag of the document's text, e.g. fr. Statements and claims are in English whatever it is.", "sharing": "public"},
+          {"name": "main_point", "type": "string", "description": "The document's main point, in English, as identified by the producer's analysis.", "sharing": "restricted"},
+          {"name": "translation_status", "type": "string", "constraints": {"enum": ["translated", "passed-on", "failed"]}, "description": "How translation went: translated, text and title are English translations of original_text and original_title; passed-on, the document was not in a language translation handles and was kept as it was; failed, translation failed. Null when the document was not given to translation.", "sharing": "public"},
+          {"name": "original_text", "type": "string", "description": "The source text of a translated document, before translation; null otherwise.", "sharing": "restricted"},
+          {"name": "original_title", "type": "string", "description": "The source title of a translated document, before translation; null otherwise.", "sharing": "public"},
+          {"name": "original_language", "type": "string", "description": "BCP 47 language tag of a translated document's source; null otherwise.", "sharing": "public"},
+          {"name": "inference_status", "type": "string", "constraints": {"enum": ["ok", "partial", "failed"]}, "description": "How statement inference went on the document: ok, in full; partial, some parts failed and statements may be missing; failed, it has no statements.", "sharing": "public"},
           {"name": "paywalled", "type": "boolean", "description": "Flex: true when the article was behind a paywall at collection time.", "sharing": "public"}
         ],
         "primaryKey": ["id"]
@@ -683,10 +686,11 @@ A complete `datapackage.json` for a bundle that carries every standard field, tw
       "format": "csv",
       "mediatype": "text/csv",
       "encoding": "utf-8",
+      "description": "One row per inferred actor: a person or an organisation that makes claims, reconciled by claim inference across the names the documents give it. Claims point to it by actor_id; a statement reaches its actor through its claim.",
       "schema": {
         "fields": [
-          {"name": "id", "type": "string", "constraints": {"required": true}, "description": "Actor id, unique in the snapshot.", "sharing": "public"},
-          {"name": "canonical_name", "type": "string", "constraints": {"required": true}, "description": "Canonical name of the actor.", "sharing": "public"},
+          {"name": "id", "type": "string", "constraints": {"required": true}, "description": "Actor id, unique in the snapshot; claims point to it by actor_id.", "sharing": "public"},
+          {"name": "canonical_name", "type": "string", "constraints": {"required": true}, "description": "The actor's name, as claim inference settled on it among the names the documents give (statements keep those in raw_actor_aliases).", "sharing": "public"},
           {"name": "kind", "type": "string", "constraints": {"enum": ["person", "organisation"]}, "description": "Kind of actor: person or organisation; null when unknown.", "sharing": "public"}
         ],
         "primaryKey": ["id"]
@@ -699,21 +703,22 @@ A complete `datapackage.json` for a bundle that carries every standard field, tw
       "format": "csv",
       "mediatype": "text/csv",
       "encoding": "utf-8",
+      "description": "One row per inferred statement: a short English statement that an actor makes in one excerpt of one source document, as statement inference found it, with the position of that excerpt in the document's text. A statement normally belongs to one claim (claim_id); claim_status says why one belongs to none. Kept mainly to retrace how the claims were made.",
       "schema": {
         "fields": [
           {"name": "id", "type": "string", "constraints": {"required": true}, "description": "Statement id, unique in the snapshot.", "sharing": "public"},
-          {"name": "source_document_id", "type": "string", "constraints": {"required": true}, "description": "Document the statement was inferred from.", "sharing": "public"},
-          {"name": "claim_id", "type": "string", "description": "Claim the statement belongs to; null when it is in no claim.", "sharing": "public"},
-          {"name": "claim_status", "type": "string", "constraints": {"required": true, "enum": ["claimed", "set-aside", "claim-rejected"]}, "description": "claimed: in the claim of claim_id; set-aside: kept out of every claim by claim inference; claim-rejected: in a claim left out of the bundle.", "sharing": "public"},
-          {"name": "text", "type": "string", "constraints": {"required": true}, "description": "The statement, in English.", "sharing": "restricted"},
-          {"name": "inferred_at", "type": "datetime", "format": "%Y-%m-%dT%H:%M:%SZ", "constraints": {"required": true}, "description": "When the statement was inferred (UTC).", "sharing": "public"},
-          {"name": "inference_tool", "type": "string", "constraints": {"required": true}, "description": "Name of the statement inference tool.", "sharing": "public"},
+          {"name": "source_document_id", "type": "string", "constraints": {"required": true}, "description": "The document the statement was inferred from (source_documents.id).", "sharing": "public"},
+          {"name": "claim_id", "type": "string", "description": "The claim the statement belongs to (inferred_claims.id); null when it is in no claim, and claim_status says why.", "sharing": "public"},
+          {"name": "claim_status", "type": "string", "constraints": {"required": true, "enum": ["claimed", "set-aside", "claim-rejected"]}, "description": "Whether the statement is in a claim: claimed, in the claim of claim_id; set-aside, kept out of every claim by claim inference; claim-rejected, in a claim left out of the bundle.", "sharing": "public"},
+          {"name": "text", "type": "string", "constraints": {"required": true}, "description": "The statement, in English: what the actor says or holds in one excerpt of the document, rephrased by statement inference. Its actor is its claim's.", "sharing": "restricted"},
+          {"name": "inferred_at", "type": "datetime", "format": "%Y-%m-%dT%H:%M:%SZ", "constraints": {"required": true}, "description": "When the statement was inferred, in UTC.", "sharing": "public"},
+          {"name": "inference_tool", "type": "string", "constraints": {"required": true}, "description": "Name of the statement inference tool, e.g. karaage.", "sharing": "public"},
           {"name": "inference_version", "type": "string", "constraints": {"required": true}, "description": "Version of the statement inference tool.", "sharing": "public"},
-          {"name": "source_text_length", "type": "integer", "constraints": {"required": true, "minimum": 1}, "description": "Length of the document text at inference time, in code points.", "sharing": "public"},
-          {"name": "char_start", "type": "integer", "constraints": {"required": true, "minimum": 0}, "description": "Start of the source excerpt, 0-based, inclusive, in code points.", "sharing": "public"},
-          {"name": "char_end", "type": "integer", "constraints": {"required": true, "minimum": 1}, "description": "End of the source excerpt, exclusive, in code points.", "sharing": "public"},
-          {"name": "raw_actor_aliases", "type": "array", "description": "Names given to the speaker by statement inference, before reconciliation (JSON array).", "sharing": "public"},
-          {"name": "articulation", "type": "string", "constraints": {"enum": ["explicit", "text", "general_knowledge", "unarticulable"]}, "description": "How the statement connects to the topic anchor.", "sharing": "public"},
+          {"name": "source_text_length", "type": "integer", "constraints": {"required": true, "minimum": 1}, "description": "Length of the document's text when the statement was inferred, in Unicode code points. When it differs from the text's current length, the text changed since, and the offsets are approximate.", "sharing": "public"},
+          {"name": "char_start", "type": "integer", "constraints": {"required": true, "minimum": 0}, "description": "Start of the excerpt the statement was inferred from, in the document's text: 0-based, inclusive, in Unicode code points.", "sharing": "public"},
+          {"name": "char_end", "type": "integer", "constraints": {"required": true, "minimum": 1}, "description": "End of that excerpt, exclusive, in Unicode code points: the excerpt is text[char_start:char_end].", "sharing": "public"},
+          {"name": "raw_actor_aliases", "type": "array", "description": "The names statement inference gave the speaker in this document, before claim inference reconciled them into an actor (JSON array).", "sharing": "public"},
+          {"name": "articulation", "type": "string", "constraints": {"enum": ["explicit", "text", "general_knowledge", "unarticulable"]}, "description": "How the statement connects to the topic anchor (the corpus attribute topic_anchor): explicit, it shows its link; text, its document makes the link; general_knowledge, general knowledge makes it; unarticulable, no link was found.", "sharing": "public"},
           {"name": "inference_profile", "type": "string", "description": "Flex: the settings profile of the statement inference tool.", "sharing": "public", "purpose": "method"}
         ],
         "primaryKey": ["id"],
@@ -727,19 +732,20 @@ A complete `datapackage.json` for a bundle that carries every standard field, tw
       "format": "csv",
       "mediatype": "text/csv",
       "encoding": "utf-8",
+      "description": "One row per inferred claim: one or more similar statements by the same actor over a short period, restated as one English text by claim inference. The main unit of analysis. Its statements are the rows of inferred_statements whose claim_id is its id.",
       "schema": {
         "fields": [
-          {"name": "id", "type": "string", "constraints": {"required": true}, "description": "Claim id, unique in the snapshot.", "sharing": "public"},
-          {"name": "actor_id", "type": "string", "constraints": {"required": true}, "description": "The actor making the claim.", "sharing": "public"},
-          {"name": "text", "type": "string", "constraints": {"required": true}, "description": "The claim, restated as one English text.", "sharing": "public"},
-          {"name": "text_short", "type": "string", "description": "A shorter version of the claim, in English.", "sharing": "public"},
-          {"name": "inferred_at", "type": "datetime", "format": "%Y-%m-%dT%H:%M:%SZ", "constraints": {"required": true}, "description": "When the claim was inferred (UTC).", "sharing": "public"},
+          {"name": "id", "type": "string", "constraints": {"required": true}, "description": "Claim id, unique in the snapshot; its statements point to it by claim_id.", "sharing": "public"},
+          {"name": "actor_id", "type": "string", "constraints": {"required": true}, "description": "The actor who makes the claim (inferred_actors.id).", "sharing": "public"},
+          {"name": "text", "type": "string", "constraints": {"required": true}, "description": "The claim, in English: what the actor claims, restated by claim inference as one text from one or more similar statements made over a short period.", "sharing": "public"},
+          {"name": "text_short", "type": "string", "description": "A short version of the claim, in English, for labels and lists; null when there is none.", "sharing": "public"},
+          {"name": "inferred_at", "type": "datetime", "format": "%Y-%m-%dT%H:%M:%SZ", "constraints": {"required": true}, "description": "When the claim was inferred, in UTC.", "sharing": "public"},
           {"name": "inference_tool", "type": "string", "constraints": {"required": true}, "description": "Name of the claim inference tool.", "sharing": "public"},
           {"name": "inference_version", "type": "string", "constraints": {"required": true}, "description": "Version of the claim inference tool.", "sharing": "public"},
-          {"name": "start_date", "type": "date", "description": "First day of the period over which the actor made the claim.", "sharing": "public"},
-          {"name": "end_date", "type": "date", "description": "Last day of the period over which the actor made the claim.", "sharing": "public"},
-          {"name": "articulation", "type": "string", "constraints": {"enum": ["explicit", "connected", "unarticulable"]}, "description": "How the claim connects to the topic anchor, from its statements' articulation.", "sharing": "public"},
-          {"name": "context", "type": "string", "description": "For a connected claim, how it connects to the topic anchor; null otherwise.", "sharing": "public"}
+          {"name": "start_date", "type": "date", "description": "First day of the period over which the actor made the claim; snapshot.claim_inference says how it was determined.", "sharing": "public"},
+          {"name": "end_date", "type": "date", "description": "Last day of that period.", "sharing": "public"},
+          {"name": "articulation", "type": "string", "constraints": {"enum": ["explicit", "connected", "unarticulable"]}, "description": "How the claim connects to the topic anchor, from its statements': explicit, one of them shows its link; connected, none does, and context says how it connects; unarticulable, none connects.", "sharing": "public"},
+          {"name": "context", "type": "string", "description": "For a connected claim, one or two English sentences on how it connects to the topic anchor; null otherwise.", "sharing": "public"}
         ],
         "primaryKey": ["id"],
         "foreignKeys": [{"fields": ["actor_id"], "reference": {"resource": "inferred_actors", "fields": ["id"]}}]
@@ -752,10 +758,11 @@ A complete `datapackage.json` for a bundle that carries every standard field, tw
       "format": "csv",
       "mediatype": "text/csv",
       "encoding": "utf-8",
+      "description": "One row per claim: its position on a two-dimensional map of the claims, and its cluster. The revision that wrote it (snapshot.revisions) records how the map was made.",
       "sharing": "public",
       "schema": {
         "fields": [
-          {"name": "claim_id", "type": "string", "constraints": {"required": true}, "description": "The claim."},
+          {"name": "claim_id", "type": "string", "constraints": {"required": true}, "description": "The claim (inferred_claims.id)."},
           {"name": "x", "type": "number", "constraints": {"required": true}, "description": "Horizontal position on the map, in map units."},
           {"name": "y", "type": "number", "constraints": {"required": true}, "description": "Vertical position on the map, in map units, pointing up."},
           {"name": "radius", "type": "number", "constraints": {"required": true}, "description": "Radius of the claim's dot, in map units, above 0."},
@@ -775,4 +782,4 @@ A complete `datapackage.json` for a bundle that carries every standard field, tw
 | --- | --- | --- |
 | 1.0.0 | 29 October 2026 | First release. |
 | 2.0.0 | 20 December 2026 | Reports: `reports/` replaces `monitoring/`, with `reports/index.html` as the page to open first; `snapshot.reports` lists the reports, with link templates from the rows of each resource to the pages that show them (section 4.4). `source_documents.monitoring_report_path` and the error `monitoring-report-invalid` are removed; the errors `report-invalid` and `report-link-invalid` are added. The short version moves from statements to claims: `inferred_statements.text_short` is removed, and `inferred_claims.text_short` added (conventional). Revisions: `snapshot.revisions` records the changes made to a bundle after its creation, with the error `revision-invalid`, the warning `layer-stale`, and the file name `<slug>_<created>_r<N>.zip` (section 4.5). Sharing: every field, corpus attribute and file is labelled `public` or `restricted` (field property and attribute key `sharing`, `snapshot.files`), anything unlabelled counting as `restricted`, with the error `sharing-invalid`, the warning `sharing-undeclared` and the helper `sharing()` (section 4.6). Claim status: `inferred_statements.claim_status` (required) says whether a statement is in a claim, was set aside, or belongs to a rejected claim, with the error `claim-status-invalid` and the warning `statement-claim-rejected`; `statement-set-aside` counts only statements set aside (section 2, rule 3). Defined fields: the conventional fields `translation_status`, `original_text`, `original_title`, `original_language` and `inference_status` of documents, `articulation` of statements and claims, `context` of claims, and the conventional corpus attribute `topic_anchor`, with the error `articulation-without-anchor` (sections 5 and 6.3). |
-| 2.1.0 | draft | Sharing guidance (section 4.6): titles SHOULD be public; claims are public when claim inference checks or makes them distant from the source's wording, not from their statements'; `text_short` and `context` follow the claim's `text`; with a public source, everything can be public whatever the process. The pandas example of section 9.2 checks for major version 2. Source documents: the conventional fields `author`, `author_source` and `license` (section 5.1). Purpose: the property `purpose`, `analysis` or `method`, on fields, extra resources and corpus attributes, with each standard field's purpose in section 5 (section 4.7), and the helper `purpose()`. Conventional resources: optional resources defined when present, the first being `claim_map`, positions and clusters of the claims on a map (section 5.5), with the warning `claim-map-incomplete`. |
+| 2.1.0 | draft | Sharing guidance (section 4.6): titles SHOULD be public; claims are public when claim inference checks or makes them distant from the source's wording, not from their statements'; `text_short` and `context` follow the claim's `text`; with a public source, everything can be public whatever the process. The pandas example of section 9.2 checks for major version 2. Source documents: the conventional fields `author`, `author_source` and `license` (section 5.1). Purpose: the property `purpose`, `analysis` or `method`, on fields, extra resources and corpus attributes, with each standard field's purpose in section 5 (section 4.7), and the helper `purpose()`. Conventional resources: optional resources defined when present, the first being `claim_map`, positions and clusters of the claims on a map (section 5.5), with the warning `claim-map-incomplete`. Descriptions: every resource SHOULD carry one (section 4.3), reported by `recommended-property-missing`; Appendix A gives one for each resource of section 5, and fuller field descriptions, written for a reader who knows nothing of the producer; `snapshot.files` entries MAY carry a `description`. |

@@ -699,6 +699,9 @@ class _Validation:
             self.add(bad, f'"encoding" must be "utf-8", not {_show(encoding)}', resource=name, kind="encoding")
         if "dialect" in raw:
             self.add(bad, 'resources declare no "dialect"; the CSV dialect is fixed by section 3.2', resource=name, kind="dialect")
+        if self.rules is not None and self.rules.resource_descriptions and not _nonempty_str(raw.get("description")):
+            self.add("recommended-property-missing", "the resource has no description: what one row is, and how it relates "
+                     "to the other tables (section 4.3)", resource=name, kind="description")
         if "sharing" in raw:
             if info.standard:
                 self.add("sharing-invalid", "a standard resource carries no sharing label; its fields are labelled one by one",

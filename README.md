@@ -85,7 +85,7 @@ The rules most often gotten wrong, all checked by the validator:
 - Every field, corpus attribute and file outside the data tables carries a sharing label, `public` or `restricted` (field property and attribute key `sharing`, and `snapshot.files` for files); anything unlabelled counts as restricted. The descriptor itself is public: no restricted content in descriptions (section 4.6).
 - Fields that are there to retrace the method, not to be analysed (a tool's settings, a version, an internal status), carry `"purpose": "method"`, so that consumers don't offer them to an analyst by default; standard fields have theirs in section 5 (section 4.7).
 - A map of the claims goes in the conventional resource `claim_map` (`data/claim_map.csv`): optional, but when present, with the fields, types and keys of section 5.5, and written as a revision (section 4.5).
-- In the descriptor, every field has a `type` and a non-empty `description`; standard fields keep the types, formats, `required` constraints and keys of Appendix A; no `dialect`, `missingValues`, `fieldsMatch`, `trueValues` or other representation options.
+- In the descriptor, every field has a `type` and a non-empty `description`, and every resource SHOULD have a `description` too, written for a reader who knows nothing of the producer, an AI agent included (start from Appendix A's); standard fields keep the types, formats, `required` constraints and keys of Appendix A; no `dialect`, `missingValues`, `fieldsMatch`, `trueValues` or other representation options.
 
 ## Development
 

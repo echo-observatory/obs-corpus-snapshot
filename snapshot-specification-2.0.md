@@ -267,8 +267,8 @@ Anything unlabelled counts as `restricted`, and the validator warns about it (`s
 
 | Content | Label | Why |
 | --- | --- | --- |
-| `source_documents.text`, `original_text` and `original_title` | restricted | The source's words, or a translation of them. |
-| `title`, `outlet`, `url`, `published_at`, `origin_system`, `origin_id`, `language`, `type`, `updated_at`, ids | public | Bibliographic metadata: how a source is found and cited. |
+| `source_documents.text` and `original_text` | restricted | The source's words, or a translation of them. |
+| `title`, `original_title`, `outlet`, `url`, `published_at`, `origin_system`, `origin_id`, `language`, `type`, `updated_at`, ids | public | Bibliographic metadata: how a source is found and cited. |
 | `main_point` | restricted, unless its process keeps it away from the source's wording | A model's sentence about the text, not checked against its wording. |
 | Statements' `text` | public if statement inference keeps it away from the source's wording, otherwise restricted | Depends on the process. |
 | Claims' `text` and `text_short` | the label of the statements they come from, unless claim inference rewrites them away from the source | Depends on the process. |
@@ -620,7 +620,7 @@ A complete `datapackage.json` for a bundle that carries every standard field, on
           {"name": "main_point", "type": "string", "description": "The document's main point, as identified by the producer's analysis.", "sharing": "restricted"},
           {"name": "translation_status", "type": "string", "constraints": {"enum": ["translated", "passed-on", "failed"]}, "description": "How translation went; null when the document was not given to translation.", "sharing": "public"},
           {"name": "original_text", "type": "string", "description": "Source text of a translated document; null otherwise.", "sharing": "restricted"},
-          {"name": "original_title", "type": "string", "description": "Source title of a translated document; null otherwise.", "sharing": "restricted"},
+          {"name": "original_title", "type": "string", "description": "Source title of a translated document; null otherwise.", "sharing": "public"},
           {"name": "original_language", "type": "string", "description": "Language of a translated document's source (BCP 47); null otherwise.", "sharing": "public"},
           {"name": "inference_status", "type": "string", "constraints": {"enum": ["ok", "partial", "failed"]}, "description": "How statement inference went on the document.", "sharing": "public"},
           {"name": "paywalled", "type": "boolean", "description": "Flex: true when the article was behind a paywall at collection time.", "sharing": "public"}

@@ -155,7 +155,7 @@ def main() -> None:
             "id": sid, "source_document_id": doc, "claim_id": claim, "claim_status": "claimed" if claim else "set-aside", "text": text,
             "inferred_at": INFERRED_AT, "inference_tool": "karaage", "inference_version": "1.2.0",
             "source_text_length": len(texts[doc]), "char_start": start, "char_end": start + len(excerpt),
-            "raw_actor_aliases": aliases, "articulation": ARTICULATION[sid],
+            "raw_actor_aliases": aliases, "articulation": ARTICULATION[sid], "inference_profile": "default",
         }
         statement_rows.append([row[k] for k in header("inferred_statements")])
         claim_days.setdefault(claim, []).append(published[doc])

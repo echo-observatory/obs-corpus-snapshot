@@ -144,7 +144,7 @@ Each resource MUST declare `name`, `"type": "table"`, `path`, `"format": "csv"`,
 
 The schema of each standard resource MUST declare the primary key and foreign keys given in section 5. frictionless-py checks uniqueness and references only for the keys a schema declares, so without them duplicate ids and dangling references would go unnoticed. Further foreign keys MAY be declared on flex fields (section 6.4).
 
-Each field in a schema MUST declare `name`, `type` and a non-empty `description`. It SHOULD declare a `sharing` label (section 4.6). It MAY declare `title`, `format`, `constraints`, `example` and other Table Schema field properties, except the representation options forbidden by section 3.2. Appendix A shows a complete descriptor.
+Each field in a schema MUST declare `name`, `type` and a non-empty `description`. It SHOULD declare a `sharing` label (section 4.6), and MAY declare a `purpose` (section 4.7). It MAY declare `title`, `format`, `constraints`, `example` and other Table Schema field properties, except the representation options forbidden by section 3.2. Appendix A shows a complete descriptor.
 
 ### 4.4 Reports
 
@@ -279,6 +279,28 @@ Anything unlabelled counts as `restricted`, and the validator warns about it (`s
 
 When the source text is public, everything can be public, statements and claims included, whatever the process: unparaphrased statements, or claims written with paraphrasing off, for instance.
 
+### 4.7 Purpose
+
+A field is in a bundle either to be analysed or to retrace how the bundle was made. A consumer that offers the fields to an analyst (a map, a query tool, a server exposing the bundle to an AI agent) offers the first kind by default: the second is noise to a typical audience, and stays available on request. The property `purpose` says which is which.
+
+**Values.**
+
+- `analysis`: an element to analyse;
+- `method`: there to retrace how the bundle was made (ids, versions, offsets, statuses). Consumers SHOULD offer it on request rather than by default.
+
+**What carries it:**
+
+- **Standard fields** have the purpose given in the Purpose column of section 5. A descriptor MAY repeat it on the field, and then MUST give the same value.
+- **Flex fields** MAY carry `purpose`.
+- **An extra resource** MAY carry `purpose` for its fields as a whole; a field's own takes precedence. A standard resource MUST NOT carry one: its fields have theirs.
+- **A corpus attribute** MAY carry a `purpose` key.
+
+Anything without one is `analysis`, so a producer marks only what is there for the method.
+
+**Purpose is advisory.** It hides nothing and gates nothing: sharing labels (section 4.6) stay the only boundary, and a `method` field is still read when needed, an id to join tables for instance.
+
+**Precedence, for software that reads it.** A standard field: section 5. Another field: its own `purpose`, else its extra resource's, else `analysis`. A corpus attribute: its `purpose`, else `analysis`. The reference validator's helper `purpose()` applies these rules (section 7.3).
+
 ## 5. Resources
 
 A snapshot has exactly four required resources. Each is stored in a fixed file named after the resource, `data/<resource name>.csv`:
@@ -290,82 +312,82 @@ A snapshot has exactly four required resources. Each is stored in a fixed file n
 | `inferred_statements` | `data/inferred_statements.csv` | inferred statement |
 | `inferred_claims` | `data/inferred_claims.csv` | inferred claim |
 
-Foreign keys and descriptor entries use the resource names. In the field tables below, **Status** *required* means the column MUST be present; *conventional* means the column MAY be present and, if it is, MUST have this name, type and meaning. **Null** says whether a cell may be empty. Constraints named in a description (minimum, `enum`) are part of the field's definition (section 6.1). Every table may also carry flex fields (section 6).
+Foreign keys and descriptor entries use the resource names. In the field tables below, **Status** *required* means the column MUST be present; *conventional* means the column MAY be present and, if it is, MUST have this name, type and meaning. **Null** says whether a cell may be empty. **Purpose** is the field's purpose (section 4.7). Constraints named in a description (minimum, `enum`) are part of the field's definition (section 6.1). Every table may also carry flex fields (section 6).
 
 ### 5.1 Source documents (`source_documents`)
 
 One row per source document. Primary key: `id`.
 
-| Field | Type | Status | Null | Description |
-| --- | --- | --- | --- | --- |
-| `id` | string | required | no | Document id, unique in the snapshot. |
-| `text` | string | required | no | Full text of the document, the reference for statement offsets (section 3.4). |
-| `origin_system` | string | required | no | System the document was obtained from (an API, a scraper, an archive), e.g. `newsapi`. One spelling per system. |
-| `origin_id` | string | required | no | Id of the document in `origin_system`. The pair (`origin_system`, `origin_id`) SHOULD be unique. |
-| `type` | string | required | no | Kind of document. Open list; known value: `article`. New values SHOULD be lowercase snake\_case, e.g. `social_media_post`. |
-| `updated_at` | datetime | required | no | Last time the document was created or modified in the corpus. |
-| `published_at` | datetime or date | conventional | yes | Publication time. Declared either as `datetime` (timestamp format of section 3.3) or, when only the day is known, as `date` (date format of section 3.3). One type for the whole column; consumers read the declared type. |
-| `title` | string | conventional | yes | Headline or title. |
-| `url` | string, `format: uri` | conventional | yes | Public URL of the document. |
-| `outlet` | string | conventional | yes | Name of the publishing outlet. |
-| `author` | string | conventional | yes | The document's author or byline, as given: several names stay in one string, as written. Null when unknown; it may be known for some documents only. |
-| `author_source` | string | conventional | yes | How `author` was found. Open list, like `type`; known values: `metadata`, given by the system the document came from; `text`, inferred from the document's text; `manual`, entered by a person. New values SHOULD be lowercase snake\_case. SHOULD be null when `author` is. |
-| `license` | string | conventional | yes | The document's licence, as given, e.g. `CC BY 4.0`. Informative: not checked against a list. |
-| `language` | string | conventional | yes | BCP 47 language tag of the document, e.g. `fr`, `de-CH`. Its statements and claims are in English regardless (section 2). |
-| `main_point` | string | conventional | yes | The document's main point, as identified by the producer's analysis. |
-| `translation_status` | string | conventional | yes | How translation went, when the document was given to it (constraint `"enum": ["translated", "passed-on", "failed"]`): `translated`, `text` and `title` are English translations of `original_text` and `original_title`; `passed-on`, the document was not in a language translation handles, and kept as it was; `failed`, translation failed, and the document SHOULD have `inference_status` `failed`. Null when the document was not given to translation. |
-| `original_text` | string | conventional | yes | The source text of a translated document, before translation; null otherwise. |
-| `original_title` | string | conventional | yes | The source title of a translated document; null otherwise. |
-| `original_language` | string | conventional | yes | BCP 47 language tag of a translated document's source; null otherwise. `language` is then the language of `text`. |
-| `inference_status` | string | conventional | yes | How statement inference went on the document (constraint `"enum": ["ok", "partial", "failed"]`): `ok`, in full, without error; `partial`, parts of it failed, and statements may be missing; `failed`, it failed as a whole, and the document has no statements. |
+| Field | Type | Status | Null | Purpose | Description |
+| --- | --- | --- | --- | --- | --- |
+| `id` | string | required | no | method | Document id, unique in the snapshot. |
+| `text` | string | required | no | analysis | Full text of the document, the reference for statement offsets (section 3.4). |
+| `origin_system` | string | required | no | method | System the document was obtained from (an API, a scraper, an archive), e.g. `newsapi`. One spelling per system. |
+| `origin_id` | string | required | no | method | Id of the document in `origin_system`. The pair (`origin_system`, `origin_id`) SHOULD be unique. |
+| `type` | string | required | no | analysis | Kind of document. Open list; known value: `article`. New values SHOULD be lowercase snake\_case, e.g. `social_media_post`. |
+| `updated_at` | datetime | required | no | method | Last time the document was created or modified in the corpus. |
+| `published_at` | datetime or date | conventional | yes | analysis | Publication time. Declared either as `datetime` (timestamp format of section 3.3) or, when only the day is known, as `date` (date format of section 3.3). One type for the whole column; consumers read the declared type. |
+| `title` | string | conventional | yes | analysis | Headline or title. |
+| `url` | string, `format: uri` | conventional | yes | analysis | Public URL of the document. |
+| `outlet` | string | conventional | yes | analysis | Name of the publishing outlet. |
+| `author` | string | conventional | yes | analysis | The document's author or byline, as given: several names stay in one string, as written. Null when unknown; it may be known for some documents only. |
+| `author_source` | string | conventional | yes | method | How `author` was found. Open list, like `type`; known values: `metadata`, given by the system the document came from; `text`, inferred from the document's text; `manual`, entered by a person. New values SHOULD be lowercase snake\_case. SHOULD be null when `author` is. |
+| `license` | string | conventional | yes | analysis | The document's licence, as given, e.g. `CC BY 4.0`. Informative: not checked against a list. |
+| `language` | string | conventional | yes | analysis | BCP 47 language tag of the document, e.g. `fr`, `de-CH`. Its statements and claims are in English regardless (section 2). |
+| `main_point` | string | conventional | yes | analysis | The document's main point, as identified by the producer's analysis. |
+| `translation_status` | string | conventional | yes | method | How translation went, when the document was given to it (constraint `"enum": ["translated", "passed-on", "failed"]`): `translated`, `text` and `title` are English translations of `original_text` and `original_title`; `passed-on`, the document was not in a language translation handles, and kept as it was; `failed`, translation failed, and the document SHOULD have `inference_status` `failed`. Null when the document was not given to translation. |
+| `original_text` | string | conventional | yes | analysis | The source text of a translated document, before translation; null otherwise. |
+| `original_title` | string | conventional | yes | analysis | The source title of a translated document; null otherwise. |
+| `original_language` | string | conventional | yes | analysis | BCP 47 language tag of a translated document's source; null otherwise. `language` is then the language of `text`. |
+| `inference_status` | string | conventional | yes | method | How statement inference went on the document (constraint `"enum": ["ok", "partial", "failed"]`): `ok`, in full, without error; `partial`, parts of it failed, and statements may be missing; `failed`, it failed as a whole, and the document has no statements. |
 
 ### 5.2 Inferred actors (`inferred_actors`)
 
 One row per reconciled actor. Primary key: `id`.
 
-| Field | Type | Status | Null | Description |
-| --- | --- | --- | --- | --- |
-| `id` | string | required | no | Actor id, unique in the snapshot. |
-| `canonical_name` | string | required | no | Canonical name of the actor. SHOULD be unique; homonyms trigger a warning. |
-| `kind` | string | conventional | yes | Kind of actor: `person` or `organisation` (constraint `"enum": ["person", "organisation"]`). Null when unknown. |
+| Field | Type | Status | Null | Purpose | Description |
+| --- | --- | --- | --- | --- | --- |
+| `id` | string | required | no | method | Actor id, unique in the snapshot. |
+| `canonical_name` | string | required | no | analysis | Canonical name of the actor. SHOULD be unique; homonyms trigger a warning. |
+| `kind` | string | conventional | yes | analysis | Kind of actor: `person` or `organisation` (constraint `"enum": ["person", "organisation"]`). Null when unknown. |
 
 ### 5.3 Inferred statements (`inferred_statements`)
 
 One row per inferred statement. Primary key: `id`. Foreign keys: `source_document_id` → `source_documents.id`; `claim_id` → `inferred_claims.id`.
 
-| Field | Type | Status | Null | Description |
-| --- | --- | --- | --- | --- |
-| `id` | string | required | no | Statement id, unique in the snapshot. |
-| `source_document_id` | string | required | no | Document the statement was inferred from. |
-| `claim_id` | string | required | yes | Claim the statement belongs to; null when it is in no claim (section 2, rule 3). |
-| `claim_status` | string | required | no | Whether the statement is in a claim (constraint `"enum": ["claimed", "set-aside", "claim-rejected"]`): `claimed`, in the claim of `claim_id`; `set-aside`, kept out of every claim by claim inference; `claim-rejected`, in a claim that was left out of the bundle. `claim_id` is set exactly when the status is `claimed`. |
-| `text` | string | required | no | The statement, in English. |
-| `inferred_at` | datetime | required | no | When the statement was inferred. |
-| `inference_tool` | string | required | no | Name of the statement inference tool, e.g. `karaage`. |
-| `inference_version` | string | required | no | Version of that tool. Statements from several versions may coexist in one snapshot. |
-| `source_text_length` | integer | required | no | Length of the document text at inference time, in code points. Minimum 1. |
-| `char_start` | integer | required | no | Start of the source excerpt, 0-based, inclusive. Minimum 0. |
-| `char_end` | integer | required | no | End of the source excerpt, exclusive. Minimum 1. `char_start < char_end ≤ source_text_length`. |
-| `raw_actor_aliases` | array | conventional | yes | Non-empty JSON array of the names given to the speaker by statement inference, before reconciliation. For monitoring. |
-| `articulation` | string | conventional | yes | How the statement connects to the corpus's topic anchor, the corpus attribute `topic_anchor` (constraint `"enum": ["explicit", "text", "general_knowledge", "unarticulable"]`): `explicit`, the statement shows its link to the anchor; `text`, it doesn't, and its document makes the link; `general_knowledge`, it doesn't, and general knowledge makes the link; `unarticulable`, no link was found. |
+| Field | Type | Status | Null | Purpose | Description |
+| --- | --- | --- | --- | --- | --- |
+| `id` | string | required | no | method | Statement id, unique in the snapshot. |
+| `source_document_id` | string | required | no | method | Document the statement was inferred from. |
+| `claim_id` | string | required | yes | method | Claim the statement belongs to; null when it is in no claim (section 2, rule 3). |
+| `claim_status` | string | required | no | method | Whether the statement is in a claim (constraint `"enum": ["claimed", "set-aside", "claim-rejected"]`): `claimed`, in the claim of `claim_id`; `set-aside`, kept out of every claim by claim inference; `claim-rejected`, in a claim that was left out of the bundle. `claim_id` is set exactly when the status is `claimed`. |
+| `text` | string | required | no | analysis | The statement, in English. |
+| `inferred_at` | datetime | required | no | method | When the statement was inferred. |
+| `inference_tool` | string | required | no | method | Name of the statement inference tool, e.g. `karaage`. |
+| `inference_version` | string | required | no | method | Version of that tool. Statements from several versions may coexist in one snapshot. |
+| `source_text_length` | integer | required | no | method | Length of the document text at inference time, in code points. Minimum 1. |
+| `char_start` | integer | required | no | method | Start of the source excerpt, 0-based, inclusive. Minimum 0. |
+| `char_end` | integer | required | no | method | End of the source excerpt, exclusive. Minimum 1. `char_start < char_end ≤ source_text_length`. |
+| `raw_actor_aliases` | array | conventional | yes | method | Non-empty JSON array of the names given to the speaker by statement inference, before reconciliation. For monitoring. |
+| `articulation` | string | conventional | yes | analysis | How the statement connects to the corpus's topic anchor, the corpus attribute `topic_anchor` (constraint `"enum": ["explicit", "text", "general_knowledge", "unarticulable"]`): `explicit`, the statement shows its link to the anchor; `text`, it doesn't, and its document makes the link; `general_knowledge`, it doesn't, and general knowledge makes the link; `unarticulable`, no link was found. |
 
 ### 5.4 Inferred claims (`inferred_claims`)
 
 One row per inferred claim. Primary key: `id`. Foreign key: `actor_id` → `inferred_actors.id`.
 
-| Field | Type | Status | Null | Description |
-| --- | --- | --- | --- | --- |
-| `id` | string | required | no | Claim id, unique in the snapshot. |
-| `actor_id` | string | required | no | The actor making the claim. |
-| `text` | string | required | no | The claim, restated as one English text. |
-| `text_short` | string | conventional | yes | A shorter version of the claim, in English. |
-| `inferred_at` | datetime | required | no | When the claim was inferred. |
-| `inference_tool` | string | required | no | Name of the claim inference tool. |
-| `inference_version` | string | required | no | Version of that tool. |
-| `start_date` | date | conventional | yes | First day of the period over which the actor made the claim, e.g. the earliest publication date among the source documents of its statements. |
-| `end_date` | date | conventional | yes | Last day of that period. When both dates are given, `start_date ≤ end_date`. |
-| `articulation` | string | conventional | yes | How the claim connects to the corpus's topic anchor, derived from its statements' (constraint `"enum": ["explicit", "connected", "unarticulable"]`): `explicit`, one of its statements shows its link to the anchor; `connected`, none does, and `context` says how it connects; `unarticulable`, none connects. |
-| `context` | string | conventional | yes | For a `connected` claim, one or two English sentences on how it connects to the topic anchor, written away from its statements' wording; null otherwise. |
+| Field | Type | Status | Null | Purpose | Description |
+| --- | --- | --- | --- | --- | --- |
+| `id` | string | required | no | method | Claim id, unique in the snapshot. |
+| `actor_id` | string | required | no | method | The actor making the claim. |
+| `text` | string | required | no | analysis | The claim, restated as one English text. |
+| `text_short` | string | conventional | yes | analysis | A shorter version of the claim, in English. |
+| `inferred_at` | datetime | required | no | method | When the claim was inferred. |
+| `inference_tool` | string | required | no | method | Name of the claim inference tool. |
+| `inference_version` | string | required | no | method | Version of that tool. |
+| `start_date` | date | conventional | yes | analysis | First day of the period over which the actor made the claim, e.g. the earliest publication date among the source documents of its statements. |
+| `end_date` | date | conventional | yes | analysis | Last day of that period. When both dates are given, `start_date ≤ end_date`. |
+| `articulation` | string | conventional | yes | analysis | How the claim connects to the corpus's topic anchor, derived from its statements' (constraint `"enum": ["explicit", "connected", "unarticulable"]`): `explicit`, one of its statements shows its link to the anchor; `connected`, none does, and `context` says how it connects; `unarticulable`, none connects. |
+| `context` | string | conventional | yes | analysis | For a `connected` claim, one or two English sentences on how it connects to the topic anchor, written away from its statements' wording; null otherwise. |
 
 A claim's statements are the rows of `inferred_statements` whose `claim_id` equals its `id`; the list is not stored on the claim. Every claim MUST have at least one statement.
 
@@ -397,7 +419,7 @@ Standard names, of fields, resources and `snapshot` properties alike, are those 
 
 ### 6.3 Corpus-level flex attributes
 
-Attributes of the snapshot as a whole go in `snapshot.corpus_attributes` (section 4.2), each with a `name`, a `value`, a `description` and a `sharing` label (section 4.6).
+Attributes of the snapshot as a whole go in `snapshot.corpus_attributes` (section 4.2), each with a `name`, a `value`, a `description` and a `sharing` label (section 4.6), and optionally a `purpose` (section 4.7).
 
 One attribute is conventional: when present, it MUST have this name and meaning.
 
@@ -407,7 +429,7 @@ One attribute is conventional: when present, it MUST have this name and meaning.
 
 ### 6.4 Extra resources
 
-A bundle MAY contain further tabular resources, for instance an `outlets` table. Each MUST follow the rules of sections 3 and 4.3, carry a name other than the four standard ones, and be stored at `data/<resource name>.csv`, like the standard tables. Every field of an extra resource is documented like a flex field (section 6.2), and its schema SHOULD declare a primary key. An extra resource MAY declare a `sharing` label for its fields as a whole (section 4.6). A flex field of a standard table MAY reference an extra resource through a foreign key (e.g. `source_documents.outlet_id` → `outlets.id`). Consumers MUST ignore extra resources they do not know.
+A bundle MAY contain further tabular resources, for instance an `outlets` table. Each MUST follow the rules of sections 3 and 4.3, carry a name other than the four standard ones, and be stored at `data/<resource name>.csv`, like the standard tables. Every field of an extra resource is documented like a flex field (section 6.2), and its schema SHOULD declare a primary key. An extra resource MAY declare a `sharing` label (section 4.6) and a `purpose` (section 4.7) for its fields as a whole. A flex field of a standard table MAY reference an extra resource through a foreign key (e.g. `source_documents.outlet_id` → `outlets.id`). Consumers MUST ignore extra resources they do not know.
 
 ## 7. Validation
 
@@ -423,13 +445,13 @@ Each problem is reported once, under one code: a problem that frictionless alrea
 | --- | --- | --- |
 | `descriptor-invalid` | `datapackage.json` is missing, is not JSON, or is not a valid Data Package v2 descriptor (any error frictionless reports on the package or on a resource's definition). | custom, frictionless |
 | `spec-version-unsupported` | `snapshot.spec_version` is missing, is not `MAJOR.MINOR.PATCH`, or has a major version the validator does not support. | custom |
-| `descriptor-property-invalid` | A property of section 4.1 or 4.2 breaks its rule: the `$schema` value, the `name` pattern, the `created` format, a missing `snapshot.producer.name` or `snapshot.producer.version`, a `corpus_attributes` entry that is incomplete, badly named or duplicated, or a `snapshot` property that the declared version does not define. | custom |
+| `descriptor-property-invalid` | A property of section 4.1 or 4.2 breaks its rule: the `$schema` value, the `name` pattern, the `created` format, a missing `snapshot.producer.name` or `snapshot.producer.version`, a `corpus_attributes` entry that is incomplete, badly named or duplicated, or whose `purpose` is neither `analysis` nor `method`, or a `snapshot` property that the declared version does not define. | custom |
 | `resource-missing` | One of the four standard resources is not declared, is declared with another path, or its file is absent. | custom |
-| `resource-definition-invalid` | A resource breaks section 4.3 (another `type`, `format`, `mediatype` or `encoding`, a schema that is not inline, a `dialect`, a schema-level `missingValues` or `fieldsMatch`, a malformed foreign key or one that references an undeclared resource), or an extra resource breaks section 6.4 (a standard name, a path other than `data/<resource name>.csv`). | custom |
+| `resource-definition-invalid` | A resource breaks section 4.3 (another `type`, `format`, `mediatype` or `encoding`, a schema that is not inline, a `dialect`, a schema-level `missingValues` or `fieldsMatch`, a malformed foreign key or one that references an undeclared resource), or an extra resource breaks section 6.4 (a standard name, a path other than `data/<resource name>.csv`), or a resource's `purpose` breaks section 4.7 (on a standard resource, or neither `analysis` nor `method`). | custom |
 | `key-definition-mismatch` | A standard resource does not declare the primary key or a foreign key of section 5, or declares it differently. | custom |
 | `field-missing` | A required field of section 5 is not declared, or only one of `start_date` and `end_date` is. | custom |
-| `field-definition-mismatch` | A standard field is declared with another type or format than section 5, or drops or changes one of its constraints (section 6.1). | custom |
-| `field-definition-invalid` | A flex field declares no type or an unknown one, a field declares a representation option forbidden by section 3.2, or a flex `datetime` or `date` field declares another format than section 3.3. | custom |
+| `field-definition-mismatch` | A standard field is declared with another type or format than section 5, drops or changes one of its constraints (section 6.1), or declares another `purpose` than section 5. | custom |
+| `field-definition-invalid` | A flex field declares no type or an unknown one, a field declares a representation option forbidden by section 3.2, a flex `datetime` or `date` field declares another format than section 3.3, or a field's `purpose` is neither `analysis` nor `method`. | custom |
 | `field-undocumented` | A field, standard or flex, has no non-empty `description`. | custom |
 | `csv-format-invalid` | A CSV file is empty, is not valid UTF-8, starts with a byte order mark, or does not end every record with `\n` alone (section 3.2). | custom |
 | `header-mismatch` | A CSV header differs from the declared field list (frictionless `incorrect-label`, `missing-label`, `extra-label`, `blank-label`, `duplicate-label`). | frictionless, custom |
@@ -480,7 +502,7 @@ The reference validator is the Python package `obs-corpus-snapshot` (import name
 - Each issue holds `code` (from the tables above), `severity`, `message`, `count` (number of occurrences), and where applicable `resource`, `field`, `row_ids` (the `id` of the first 20 affected rows) and `row_numbers` (their position in the CSV file, the header being row 1). Occurrences with the same code, resource, field and kind of problem form one issue, so a problem repeated on many rows is reported once.
 - Command line: `snapshot-validate PATH [--json] [--strict [--allow CODE]...]`, also available as `python -m obs_corpus_snapshot`. Exit code 0 when valid, 1 when there are errors, 2 when the path cannot be read. `--strict` (`strict=True`) turns warnings into errors, except those whose code is given with `--allow` (repeatable); it is meant for producers' continuous integration.
 - Implementation: the descriptor is checked first (sections 4 to 6), then the raw bytes of each CSV file (byte order mark, line terminators). frictionless-py then validates the tables against an *effective* descriptor: the declared one with the representation options of section 3.2 removed, the CSV dialect fixed, and the types, formats, constraints and keys of section 5 imposed, so that the data is checked against this specification even where the descriptor departs from it. Its error types are mapped to the codes above. Finally the custom row checks read the CSV files with Python's `csv` module. Custom checks skip the cells and rows frictionless already flagged, and the tables whose header does not match.
-- Helper: `sharing(descriptor, files=())` returns the effective label of every field (as `resource.field`), every corpus attribute, and each bundle-relative path in `files`, by the precedence of section 4.6.
+- Helpers: `sharing(descriptor, files=())` returns the effective label of every field (as `resource.field`), every corpus attribute, and each bundle-relative path in `files`, by the precedence of section 4.6. `purpose(descriptor)` returns the purpose of every field and every corpus attribute, by the precedence of section 4.7, standard fields taking theirs from the tables of the latest version the validator knows.
 - Rules are applied as defined by the bundle's declared `spec_version` (section 8). This version of the validator supports major version 2; bundles of major version 1 are checked with release 1.0.0 of the validator.
 
 ## 8. Versioning and compatibility
@@ -567,7 +589,7 @@ Topics deliberately left out of this version:
 
 ## Appendix A. Example descriptor
 
-A complete `datapackage.json` for a bundle that carries every standard field, one flex field (`paywalled`), two corpus attributes (one of them the conventional `topic_anchor`), one report and one revision, with a sharing label on everything, with `published_at` declared at day precision. It validates with frictionless-py 5.19 to 5.21, and is the descriptor of the example bundle `examples/swiss-dailies/` in the specification's repository. Producers can start from it and delete the conventional fields they do not use.
+A complete `datapackage.json` for a bundle that carries every standard field, two flex fields (`paywalled`, and `inference_profile`, whose `purpose` is `method`), two corpus attributes (one of them the conventional `topic_anchor`), one report and one revision, with a sharing label on everything, with `published_at` declared at day precision. It validates with frictionless-py 5.19 to 5.21, and is the descriptor of the example bundle `examples/swiss-dailies/` in the specification's repository. Producers can start from it and delete the conventional fields they do not use.
 
 ```json
 {
@@ -671,7 +693,8 @@ A complete `datapackage.json` for a bundle that carries every standard field, on
           {"name": "char_start", "type": "integer", "constraints": {"required": true, "minimum": 0}, "description": "Start of the source excerpt, 0-based, inclusive, in code points.", "sharing": "public"},
           {"name": "char_end", "type": "integer", "constraints": {"required": true, "minimum": 1}, "description": "End of the source excerpt, exclusive, in code points.", "sharing": "public"},
           {"name": "raw_actor_aliases", "type": "array", "description": "Names given to the speaker by statement inference, before reconciliation (JSON array).", "sharing": "public"},
-          {"name": "articulation", "type": "string", "constraints": {"enum": ["explicit", "text", "general_knowledge", "unarticulable"]}, "description": "How the statement connects to the topic anchor.", "sharing": "public"}
+          {"name": "articulation", "type": "string", "constraints": {"enum": ["explicit", "text", "general_knowledge", "unarticulable"]}, "description": "How the statement connects to the topic anchor.", "sharing": "public"},
+          {"name": "inference_profile", "type": "string", "description": "Flex: the settings profile of the statement inference tool.", "sharing": "public", "purpose": "method"}
         ],
         "primaryKey": ["id"],
         "foreignKeys": [{"fields": ["source_document_id"], "reference": {"resource": "source_documents", "fields": ["id"]}}, {"fields": ["claim_id"], "reference": {"resource": "inferred_claims", "fields": ["id"]}}]
@@ -712,4 +735,4 @@ A complete `datapackage.json` for a bundle that carries every standard field, on
 | --- | --- | --- |
 | 1.0.0 | 29 October 2026 | First release. |
 | 2.0.0 | 20 December 2026 | Reports: `reports/` replaces `monitoring/`, with `reports/index.html` as the page to open first; `snapshot.reports` lists the reports, with link templates from the rows of each resource to the pages that show them (section 4.4). `source_documents.monitoring_report_path` and the error `monitoring-report-invalid` are removed; the errors `report-invalid` and `report-link-invalid` are added. The short version moves from statements to claims: `inferred_statements.text_short` is removed, and `inferred_claims.text_short` added (conventional). Revisions: `snapshot.revisions` records the changes made to a bundle after its creation, with the error `revision-invalid`, the warning `layer-stale`, and the file name `<slug>_<created>_r<N>.zip` (section 4.5). Sharing: every field, corpus attribute and file is labelled `public` or `restricted` (field property and attribute key `sharing`, `snapshot.files`), anything unlabelled counting as `restricted`, with the error `sharing-invalid`, the warning `sharing-undeclared` and the helper `sharing()` (section 4.6). Claim status: `inferred_statements.claim_status` (required) says whether a statement is in a claim, was set aside, or belongs to a rejected claim, with the error `claim-status-invalid` and the warning `statement-claim-rejected`; `statement-set-aside` counts only statements set aside (section 2, rule 3). Defined fields: the conventional fields `translation_status`, `original_text`, `original_title`, `original_language` and `inference_status` of documents, `articulation` of statements and claims, `context` of claims, and the conventional corpus attribute `topic_anchor`, with the error `articulation-without-anchor` (sections 5 and 6.3). |
-| 2.1.0 | draft | Sharing guidance (section 4.6): titles SHOULD be public; claims are public when claim inference checks or makes them distant from the source's wording, not from their statements'; `text_short` and `context` follow the claim's `text`; with a public source, everything can be public whatever the process. The pandas example of section 9.2 checks for major version 2. Source documents: the conventional fields `author`, `author_source` and `license` (section 5.1). |
+| 2.1.0 | draft | Sharing guidance (section 4.6): titles SHOULD be public; claims are public when claim inference checks or makes them distant from the source's wording, not from their statements'; `text_short` and `context` follow the claim's `text`; with a public source, everything can be public whatever the process. The pandas example of section 9.2 checks for major version 2. Source documents: the conventional fields `author`, `author_source` and `license` (section 5.1). Purpose: the property `purpose`, `analysis` or `method`, on fields, extra resources and corpus attributes, with each standard field's purpose in section 5 (section 4.7), and the helper `purpose()`. |

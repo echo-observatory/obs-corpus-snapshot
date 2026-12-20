@@ -4,7 +4,7 @@ Reference validator for the **Observatory Corpus Snapshot Specification** of the
 
 A snapshot is a zip (or a folder) holding a corpus of source documents together with the actors, statements and claims inferred from them, as a [Frictionless Data Package v2](https://datapackage.org/). The specification, [snapshot-specification-2.1.md](snapshot-specification-2.1.md), describes the format for the people and AI agents who produce or read snapshots. This package checks that a bundle conforms to it. Where the two disagree, the validator is the reference (specification, section 7).
 
-**Version 2.1.0 is a draft, on `main`, not released.** Bundles conform to 2.0.0 until it is: the specification and the validator of 2.0.0 are at the tag `v2.0.0`, which producers install. This version of the validator checks bundles of major version 2 only. Bundles of specification 1.0.0 are checked by the validator at the tag `v1.0.0`, with the specification of that version.
+This version, 2.1.0 (tag `v2.1.0`), checks bundles of major version 2, each with the rules of the minor version it declares: a 2.0 bundle is checked as 2.0, a 2.1 bundle as 2.1. The specification of 2.0.0 is at the tag `v2.0.0`. Bundles of specification 1.0.0 are checked by the validator at the tag `v1.0.0`, with the specification of that version.
 
 ## Install
 

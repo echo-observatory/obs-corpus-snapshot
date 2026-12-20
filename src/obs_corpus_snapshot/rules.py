@@ -251,7 +251,7 @@ CODES: dict[str, Code] = {
         Code("claim-status-invalid", "error", "A statement's claim_status disagrees with its claim_id."),
         Code("articulation-without-anchor", "error", "An articulation field is declared, and no topic_anchor corpus attribute."),
         Code("report-invalid", "error", "snapshot.reports or one of its entries breaks section 4.4, or reports/index.html is missing."),
-        Code("report-link-invalid", "error", "A link template breaks section 4.4, or a row's link leads to an absent file."),
+        Code("report-link-invalid", "error", "A link template breaks section 4.4, or a row's link is not a path under reports/."),
         Code("revision-invalid", "error", "snapshot.revisions or one of its entries breaks section 4.5."),
         Code("sharing-invalid", "error", "A sharing label is not public or restricted, a standard resource carries one, or snapshot.files is malformed."),
         Code("table-invalid", "error", "frictionless reports another error on a resource."),

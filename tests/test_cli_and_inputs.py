@@ -30,9 +30,13 @@ def test_zip_entries_outside_the_archive_are_ignored(bundle, tmp_path):
 
 
 def test_reports_inside_zip(bundle, tmp_path):
-    assert validate(bundle.zip(tmp_path / "b.zip")).valid
+    def linked(report):
+        return [(l["resource"], l["linked"]) for l in report.stats["report_links"]]
+    report = validate(bundle.zip(tmp_path / "b.zip"))
+    assert report.valid and ("source_documents", 2) in linked(report)       # the pages are found in the zip
     (bundle.root / "reports" / "statements" / "doc-002.html").unlink()
-    assert codes(validate(bundle.zip(tmp_path / "c.zip"))) == {"report-link-invalid"}
+    report = validate(bundle.zip(tmp_path / "c.zip"))
+    assert report.valid and ("source_documents", 1) in linked(report)       # one has no page: no link, no error
 
 
 def test_unknown_files_are_ignored(bundle):
